@@ -31,3 +31,13 @@ Der vom Projektverantwortlichen bereitgestellte NET48-Runner-Log zeigt `Filename
 Korrektur: `build/Prepare-Vendor.ps1` setzt unter Windows nach der Initialisierung des Vendor-Repositorys und vor Fetch/Checkout dessen lokale Git-Einstellung `core.longpaths=true`. Keine globale Git-Konfiguration, keine Registry-Änderung, kein geänderter Upstream-Commit oder Release-Gate. Linux bleibt unverändert.
 
 Prüfstatus: Patch-Anwendbarkeit gegen den gelieferten Source geprüft; Windows-Wirkung und erneuter CI-Lauf noch nicht nachgewiesen. Der NET11-Fehler ist aus diesem Windows-Log nicht erklärbar und muss anhand seines eigenen Logs untersucht werden. Nächster Schritt: Änderung einchecken, CI erneut ausführen und die erste verbleibende Fehlermeldung je Matrixjob auswerten. Kein Release-Tag.
+
+## CI-Fehleranalyse vom 21.12.2026 – NET48-Smoke-Test / UTF-8-Log
+
+Der vom Projektverantwortlichen bereitgestellte Windows-Runner-Log nach dem LongPaths-Fix meldet `Build succeeded`, 0 Warnungen und 0 Fehler (4 Sekunden). Damit sind Vendor-Checkout, Restore und NET48-Kompilierung in diesem Lauf erfolgreich. Der Smoke-Test erreicht die Logprüfung nach der erfolgreichen Erzeugung und ersten inhaltlichen Prüfung der synthetischen Beispielrechnung mit der Einzel-EXE im temporären Verzeichnis. Danach scheitert die kombinierte Assertion in `Tests/smoke_test.py`, Zeile 101. Ein vollständiger NET48-Smoke-Test ist noch nicht nachgewiesen; Vergleich, offizielle Validierung und Release-Freigabe bleiben offen. NET11-Status aus diesem Log nicht ableitbar. Commit/Laufnummer wurden nicht mitgeliefert.
+
+Ursache im gelieferten Source: Der Test erwartet die großgeschriebene Teilzeichenfolge `Prüfung`, `src/Cli.cs` schreibt jedoch `Lokale Plausibilitätsprüfung, keine offizielle Validierung.`. Die Groß-/Kleinschreibung stimmt nicht überein. Das im übermittelten Traceback sichtbare Ersatzzeichen beweist keinen fehlerhaften Zeichensatz der Logdatei; deren tatsächliche Bytes liegen nicht vor.
+
+Korrektur ausschließlich in `Tests/smoke_test.py`: getrennte Prüfung auf fehlenden BOM, striktes UTF-8-Decoding und die tatsächlich ausgegebene Zeichenfolge `Plausibilitätsprüfung`. Die Prüfung auf unerwünschte Rechnungsdaten bleibt erhalten. Keine Änderung an der EXE, dem Logging, der XML-Erzeugung, den Workflows oder den Freigabebedingungen.
+
+Lokal geprüft: Python-Syntax, Patch-Anwendbarkeit sowie isolierte Log-Assertions mit synthetischen UTF-8-Daten (korrekte Ausgabe akzeptiert; BOM, ungültiges UTF-8, falscher Text und unerwünschte Rechnungsdaten abgelehnt). Kein echter erneuter CLI-/Runner-Test in der Erstellungsumgebung. Nächster Schritt: Testkorrektur einchecken und CI erneut ausführen; verbleibende Fehler je Matrixjob separat untersuchen. Kein Release-Tag.

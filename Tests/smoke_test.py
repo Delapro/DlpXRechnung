@@ -98,8 +98,10 @@ def run_tests(options):
         cli(3, 'xxe.xml', 'bad.xml')
         sample = emit('sample', work / 'sample.transfer.xml', extra=('--debug',))
         log = (work / 'DlpXRechnung.log').read_bytes()
-        assert not log.startswith(b'\xef\xbb\xbf') and 'Prüfung' in log.decode('utf-8')
-        assert 'FIKTIVER' not in log.decode('utf-8')
+        assert not log.startswith(b'\xef\xbb\xbf'), 'UTF-8 log contains a BOM'
+        log_text = log.decode('utf-8', errors='strict')
+        assert 'Plausibilitätsprüfung' in log_text, 'Expected UTF-8 success message missing from log'
+        assert 'FIKTIVER' not in log_text
         assert not (work / 'PrnDrv.LOG').exists()
         cli(0, 'sample.transfer.xml', 'sample.xml', '--quiet')
         assert cli(0, 'sample.transfer.xml', 'quiet.xml', '--quiet')[0] == ''
