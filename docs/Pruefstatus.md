@@ -23,3 +23,11 @@ Die GitHub-Workflows wurden syntaktisch als YAML geprüft, nicht auf GitHub ausg
 Quelle: [Actions-Übersicht](https://github.com/Delapro/DlpXRechnung/actions) und öffentlich sichtbare Zusammenfassung von CI #2. Ursache der Build-Fehler ohne vollständige Logs nicht verifiziert. Die oben beschriebenen lokalen Prüfungen sind weiterhin historische Angaben; inzwischen haben GitHub-Läufe stattgefunden, erfolgreiche Builds, Laufzeit- und XML-Validierung sind aber noch nicht nachgewiesen.
 
 Nächster Schritt: vollständige Logs beider fehlgeschlagenen Matrixjobs prüfen, ersten konkreten Fehler beheben und CI erneut laufen lassen. Kein Release-Tag vor erfolgreicher CI und fachlicher Abnahme. Die Dokumentationsergänzung verändert keinen Source und keine Workflow-Logik.
+
+## CI-Fehleranalyse vom 21.12.2026 – Windows-Checkout
+
+Der vom Projektverantwortlichen bereitgestellte NET48-Runner-Log zeigt `Filename too long` beim Checkout des festgelegten Computerhof-Commits `e5da05634d3028c0626c4dd6208d81c5c5d36094`. Betroffen sind tief verschachtelte Dateien unter `documentation/`. Der Fetch war erfolgreich; der Checkout meldete einen Fehler, bevor NuGet-Restore, C#-Build oder Tests erreicht wurden.
+
+Korrektur: `build/Prepare-Vendor.ps1` setzt unter Windows nach der Initialisierung des Vendor-Repositorys und vor Fetch/Checkout dessen lokale Git-Einstellung `core.longpaths=true`. Keine globale Git-Konfiguration, keine Registry-Änderung, kein geänderter Upstream-Commit oder Release-Gate. Linux bleibt unverändert.
+
+Prüfstatus: Patch-Anwendbarkeit gegen den gelieferten Source geprüft; Windows-Wirkung und erneuter CI-Lauf noch nicht nachgewiesen. Der NET11-Fehler ist aus diesem Windows-Log nicht erklärbar und muss anhand seines eigenen Logs untersucht werden. Nächster Schritt: Änderung einchecken, CI erneut ausführen und die erste verbleibende Fehlermeldung je Matrixjob auswerten. Kein Release-Tag.

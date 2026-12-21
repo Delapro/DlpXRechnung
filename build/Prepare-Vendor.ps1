@@ -12,6 +12,11 @@ if (-not (Test-Path (Join-Path $vendor '.git'))) {
     & git -C $vendor remote add origin https://github.com/Computerhof/ZUGFeRD-csharp-maintained.git
     if ($LASTEXITCODE) { throw 'git remote failed' }
 }
+# Git for Windows: allow long upstream documentation paths before checkout.
+if ($IsWindows) {
+    & git -C $vendor config --local core.longpaths true
+    if ($LASTEXITCODE) { throw 'Setting Computerhof core.longpaths failed' }
+}
 & git -C $vendor fetch --depth 1 origin $commit
 if ($LASTEXITCODE) { throw 'Pinned Computerhof fetch failed' }
 & git -C $vendor checkout --detach --force $commit
