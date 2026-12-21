@@ -1,0 +1,90 @@
+# DlpXRechnung
+
+[![CI](https://github.com/Delapro/DlpXRechnung/actions/workflows/ci.yml/badge.svg)](https://github.com/Delapro/DlpXRechnung/actions/workflows/ci.yml)
+
+CLI-Konverter für ZUGFeRD-/Factur-X- und XRechnungs-XML (CII) aus dem dokumentierten DeLaPro-Transferformat. Apache-2.0. **Keine PDF-Verarbeitung.**
+
+Stand 1.0.2: Source-Kandidat für die erste CI-Abnahme; noch nicht kompiliert oder mit realen Validatoren geprüft. Keine fertige EXE im Source-Archiv.
+
+## Verwendung
+
+```bat
+DlpXRechnung.exe
+DlpXRechnung.exe --help
+DlpXRechnung.exe "Beleg.transfer.xml" "Beleg.xml"
+DlpXRechnung.exe "Beleg.transfer.xml" "Beleg.xml" --debug
+DlpXRechnung.exe --version
+DlpXRechnung.exe --licenses
+```
+
+Linux (mit .NET 11): `dotnet DlpXRechnung.dll /tmp/beleg.transfer.xml /tmp/beleg.xml`.
+
+| Option | Bedeutung |
+|---|---|
+| `--help`, `-h` | Hilfe, auch ohne Argumente, Exitcode 0 |
+| `--version` | Programm- und Computerhof-Version |
+| `--licenses` | Lizenztexte und Fremdhinweise |
+| `--debug` | Technische Start-/Erfolgsmeldungen in DlpXRechnung.log (UTF-8) |
+| `--verbose` | Zusätzliche Konsolenausgabe |
+| `--quiet` | Keine Erfolgsausgabe, nicht mit debug/verbose kombinieren |
+| `--log-file PATH` | Explizite UTF-8-Logdatei, auch ohne debug |
+| `--` | Ende der Optionen |
+
+Ohne Debug oder expliziten Logpfad wird keine Logdatei erstellt. Fehler gehen an stderr; Logeinträge enthalten Status, aber keine Rechnungsdaten. stdout/stderr und Log sind UTF-8. `PrnDrv.LOG` bleibt unberührt. Eingabe-XML wird gemäß Encoding-Deklaration gelesen (UTF-8 und Windows-1252); Ausgabe UTF-8. Veraltete Slash-Schalter einschließlich `/?` werden nicht unterstützt. Beide Positionsparameter bleiben kompatibel mit dem bisherigen DeLaPro-Aufruf. Dateiersetzung erfolgt über eine temporäre Datei im Zielverzeichnis; eine vorhandene Zieldatei bleibt bei Generatorfehlern erhalten. Keine DTD oder externen Entitäten.
+
+Exitcodes: 0 OK, 2 Kommandozeile, 3 Rechnungsdaten/Optionen/XML, 4 Datei-/I/O-Fehler, 5 sonstiger Generatorfehler.
+
+## Formate
+
+| Format | Profil | Version |
+|---|---|---|
+| ZUGFERD | AUTO (= EN16931), EN16931, EXTENDED | AUTO (= 2.3), 2.0, 2.3 |
+| ZUGFERD | XRECHNUNG | AUTO (= 2.3), 2.3 |
+| XRECHNUNG | AUTO (= XRECHNUNG), XRECHNUNG | AUTO (= 3.0), 3.0 |
+
+Regelwerk AUTO/EN16931/XRECHNUNG: lokale Plausibilitätsprüfung, keine offizielle Laufzeitvalidierung. PEPPOL und nicht implementierte Versionsangaben werden abgelehnt. Keine Zusage für einzelne Patch-Releases. Details, optionale Felder und Grenzen siehe [Transferformat](docs/TransferFormat.md). Ein synthetisches Beispiel ist [sample.transfer.xml](Tests/sample.transfer.xml) (Windows-1252).
+
+## Build
+
+Entwicklungsrechner: Git, .NET SDK 11, PowerShell 7, Python 3.10+ (Tests); für NET48 zusätzlich Windows und .NET Framework 4.8 Developer Pack. Netzwerkzugriff auf GitHub und NuGet.org. Kein GitHub-Packages-Token erforderlich.
+
+```powershell
+pwsh -File ./Build.ps1 -Framework net48
+pwsh -File ./Build.ps1 -Framework net11.0
+```
+
+Der erste Aufruf läuft unter Windows, der zweite unter Linux oder Windows. `-SkipTests` ist nur für lokale Diagnose vorgesehen. Für NET48 wird `dist/DlpXRechnung.exe` samt Lizenzhinweisen erzeugt; für NET11 der normale framework-dependent Build unter `src/bin/Release/net11.0`. Auf dem NET48-Client muss .NET Framework 4.8 oder 4.8.1 bereits vorhanden sein. Die DLL-Einbettung wird getestet, indem ausschließlich die EXE in ein leeres temporäres Verzeichnis kopiert wird. Die Linux-Ausgabe verwendet normale DLL-Referenzen. NET11 wird nicht als Client-Release verteilt.
+
+Computerhof 18.3.0 wird anhand des vollständigen Commit-Hashes in `build/Computerhof.version` bezogen. Nur das XML-Projekt wird gebaut, mit NET48/NET8 als Upstream-Zielen; NET11 konsumiert die NET8-Assembly. Der Build ändert die Upstream-Projektdatei lokal (keine C#-Änderung), deaktiviert die Paketerstellung und sammelt verfügbare Lizenz-/NOTICE-Dateien. Kein Fremdsource im Git-Repository. `src/ComputerhofGenerator.cs` bildet die Generatorgrenze für einen späteren Balsoft-Adapter; der fachliche Mapper bleibt vorerst Computerhof-spezifisch.
+
+## CI / Release
+
+`.github/workflows/ci.yml`:
+
+1. Windows Server 2022: NET48, Einzel-EXE-CLI- und XML-Tests.
+2. Ubuntu 24.04: NET11, CLI- und XML-Laufzeittests (absolute Linux-Pfade, CP1252, UTF-8).
+3. Windows: Vergleich der erzeugten XMLs aus beiden Jobs; Validierung mit PS-E-Rechnung (Java 21, Mustang und KoSIT). Die Prüfungen müssen erfolgreich sein.
+4. Release nur für Push eines Tags `vMAJOR.MINOR.PATCH`, erst nach Build und Validierung. Die getestete NET48-EXE wird nicht neu gebaut. Release enthält EXE, ZIP mit Lizenzhinweisen, SHA256SUMS und Validierungsberichte.
+5. Wöchentlich zusätzlicher Test mit aktuellen Validator-Releases, ohne Veröffentlichung. Die normale CI verwendet feste Validator-Tags und den PS-E-Rechnung-Commit aus `build/Validators.json`.
+
+Die CI-/Release-Actions sind auf vollständige Commit-SHAs der offiziellen Releases festgelegt; Dependabot überwacht diese. CodeQL verwendet den offiziellen v4-Tag. SDK-, Java- und Python-Patchstände werden laufend aktualisiert; für bitgenaue Reproduzierbarkeit wären auch diese festzulegen. NuGet-Transitivreferenzen und tatsächliche Lizenztexte vor Veröffentlichung prüfen; ein verifizierter NuGet-Lockfile ist erst nach dem ersten echten Restore möglich. CodeQL ist als separater Source-Scan vorbereitet. Keine Secrets notwendig; ausschließlich der Release-Job hat `contents: write`.
+
+## Erstes Repository
+
+Leeres Repository `Delapro/DlpXRechnung` erstellen (ohne automatisch erzeugtes README/Lizenz). Inhalt dieses Verzeichnisses inklusive `.github`, `.gitignore` und `.gitattributes` einchecken. Keine echten Rechnungs-, Patienten- oder Kundenstammdaten hinzufügen. Dann z.B.:
+
+```bash
+git init -b main
+git add .
+git commit -m "Initial DlpXRechnung project"
+git remote add origin https://github.com/Delapro/DlpXRechnung.git
+git push -u origin main
+```
+
+Erst nach erfolgreicher CI und fachlicher Abnahme `git tag v1.0.2` und `git push origin v1.0.2`. Ein fehlgeschlagener Test blockiert das Release. In GitHub unter Settings > Actions ggf. Actions erlauben; für `main` Branchschutz und erforderliche CI-Checks aktivieren. Vor Freigabe prüfen, ob der Copyright-Name in NOTICE zur tatsächlichen Rechteinhaberschaft passt.
+
+## Abnahme und Grenzen
+
+Die bisherige AVX-Datenzuordnung wurde nicht fachlich geändert. Verkäufer-Platzhalter, Ursprungsrechnungsreferenz, Steuerbefreiungsgrund, abweichende Skontobasen, Lastschrift und Mehrfach-Teilaufträge bleiben bekannte Integrationsgrenzen. Die separate PDF-Einbettung per Syncfusion/EMBDXREC bleibt unverändert. Die feste Factur-X-Metadatenversion im bisherigen PS1 muss separat für ältere ZUGFeRD-XML-Versionen geprüft werden. Keine Produktivfreigabe allein aus einem grünen Smoke-Test ableiten.
+
+[LICENSE](LICENSE) · [NOTICE](NOTICE) · [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES.txt) · [CHANGELOG](CHANGELOG.md)

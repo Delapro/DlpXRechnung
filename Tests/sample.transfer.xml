@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="Windows-1252"?>
+<DelaproInvoiceTransfer version="1.0">
+  <ExportSettings>
+    <Format>ZUGFERD</Format>
+    <Profile>EN16931</Profile>
+    <Version>AUTO</Version>
+    <ValidationRules>AUTO</ValidationRules>
+  </ExportSettings>
+  <Head>
+    <InvoiceNo>TEST-2026-001</InvoiceNo>
+    <InvoiceDate>2026-12-20</InvoiceDate>
+    <OrderNo>00001234</OrderNo>
+    <OrderPart>1</OrderPart>
+    <OrderDate>2026-12-15</OrderDate>
+    <DeliveryDate>2026-12-19</DeliveryDate>
+    <CustomerNo>00001</CustomerNo>
+    <Currency>EUR</Currency>
+    <DocumentType>380</DocumentType>
+    <BuyerReference>-</BuyerReference>
+  </Head>
+  <Seller>
+    <Name>Musterlabor GmbH</Name>
+    <Name2 />
+    <Street>Musterstraße 1</Street>
+    <Zip>73525</Zip>
+    <City>Schwäbisch Gmünd</City>
+    <Country>DE</Country>
+    <VatId>DE123456789</VatId>
+    <TaxNo />
+    <Phone>+49 700 1234567</Phone>
+    <Fax />
+    <EMail>labor@example.invalid</EMail>
+    <ContactName>Erika Muster</ContactName>
+    <ContactPhone>+49 700 1234567</ContactPhone>
+    <ContactEMail>labor@example.invalid</ContactEMail>
+    <IBAN>DE89370400440532013000</IBAN>
+    <BIC>COBADEFFXXX</BIC>
+    <BankName>Musterbank</BankName>
+  </Seller>
+  <Buyer>
+    <CustomerNo>00001</CustomerNo>
+    <Name>Musterpraxis</Name>
+    <Name2 />
+    <Street>Teststraße 2</Street>
+    <Zip>10115</Zip>
+    <City>Berlin</City>
+    <Country>DE</Country>
+    <EMail>praxis@example.invalid</EMail>
+  </Buyer>
+  <Patient>
+    <PatientName>FIKTIVER PATIENT</PatientName>
+    <Behandler>FIKTIVER BEHANDLER</Behandler>
+  </Patient>
+  <Payment>
+    <SkontoTage>10.0000</SkontoTage>
+    <SkontoLeis>2.0000</SkontoLeis>
+    <SkontoMat>2.0000</SkontoMat>
+    <ZielTage>30.0000</ZielTage>
+    <IBAN>DE001234</IBAN>
+    <BIC />
+  </Payment>
+  <Totals>
+    <NetAmount>100.0000</NetAmount>
+    <TaxAmount>7.0000</TaxAmount>
+    <GrossAmount>107.0000</GrossAmount>
+  </Totals>
+  <Taxes>
+    <VatRate>7.0000</VatRate>
+    <TaxBase>100.0000</TaxBase>
+    <TaxAmount>7.0000</TaxAmount>
+  </Taxes>
+  <Lines>
+    <Line>
+      <LineNo>1.0000</LineNo>
+      <PosNo>1</PosNo>
+      <ItemNo>0010</ItemNo>
+      <Description>Modell – Prüfung &amp; Herstellung</Description>
+      <Quantity>2.0000</Quantity>
+      <UnitPrice>50.0000</UnitPrice>
+      <LineAmount>100.0000</LineAmount>
+      <VatRate>7.0000</VatRate>
+      <PriceType>1.0000</PriceType>
+      <Private>false</Private>
+      <Charge />
+    </Line>
+  </Lines>
+  <Meta>
+    <Source>DeLaPro</Source>
+    <CreatedAt />
+    <OrderRecNo>1</OrderRecNo>
+    <PrintForm>1.0000</PrintForm>
+    <TypeCodeSource>AUTO</TypeCodeSource>
+  </Meta>
+</DelaproInvoiceTransfer>

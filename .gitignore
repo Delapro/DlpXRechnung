@@ -1,0 +1,12 @@
+.vs/
+**/bin/
+**/obj/
+vendor/
+dist/
+build/GeneratedNotices.txt
+build/VendorCommit.txt
+*.user
+PrnDrv.LOG
+TestResults/
+*.log
+__pycache__/

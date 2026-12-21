@@ -1,0 +1,7 @@
+DlpXRechnung
+Copyright 2026 DeLaPro contributors
+Licensed under the Apache License, Version 2.0.
+
+Uses the XML library ZUGFeRD-csharp-maintained (Computerhof / chrive-solutions e.U.).
+Original work STwo Industries GmbH 2013-2026; modifications chrive-solutions e.U. 2026.
+The build includes upstream license and available NOTICE files in the release notices.

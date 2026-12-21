@@ -1,0 +1,62 @@
+#requires -Version 7.0
+param([Parameter(Mandatory)][string]$ResultsRoot,
+      [Parameter(Mandatory)][string]$ReportRoot,
+      [switch]$LatestValidators)
+$ErrorActionPreference = 'Stop'
+if (-not $IsWindows) { throw 'PS-E-Rechnung validation currently requires Windows.' }
+$root = Split-Path $PSScriptRoot -Parent
+$lock = Get-Content -Raw (Join-Path $root 'build/Validators.json') | ConvertFrom-Json
+$ReportRoot = [IO.Path]::GetFullPath($ReportRoot)
+$ResultsRoot = (Resolve-Path -LiteralPath $ResultsRoot).Path
+New-Item -ItemType Directory -Force $ReportRoot | Out-Null
+$temp = Join-Path ([IO.Path]::GetTempPath()) ('dlp-validation-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Force $temp | Out-Null
+try {
+    $repo = Join-Path $temp 'PS-E-Rechnung'
+    & git init $repo
+    if ($LASTEXITCODE) { throw 'git init failed' }
+    & git -C $repo fetch --depth 1 https://github.com/Delapro/PS-E-Rechnung.git $lock.psERechnungCommit
+    if ($LASTEXITCODE) { throw 'PS-E-Rechnung fetch failed' }
+    & git -C $repo checkout --detach FETCH_HEAD
+    if ($LASTEXITCODE) { throw 'PS-E-Rechnung checkout failed' }
+    $actual = (& git -C $repo rev-parse HEAD).Trim()
+    if ($LASTEXITCODE -or $actual -ne $lock.psERechnungCommit) { throw 'Unexpected PS-E-Rechnung commit' }
+    . (Join-Path $repo 'PS-E-Rechnung.PS1')
+    $install = Join-Path $temp 'tools'
+    if ($LatestValidators) {
+        Install-MustangProject -InstallPath $install | Out-Null
+        Install-KoSITValidator -InstallPath $install | Out-Null
+    } else {
+        Install-MustangProject -InstallPath $install -ReleaseTag $lock.mustangTag | Out-Null
+        Install-KoSITValidator -InstallPath $install -ValidatorTag $lock.kositTag -ConfigurationTag $lock.kositConfigurationTag | Out-Null
+    }
+    $summary = [Collections.Generic.List[object]]::new()
+    $failures = 0
+    foreach ($framework in @('net48','net11.0')) {
+        $dir = Join-Path $ResultsRoot $framework
+        $cases = @(Get-Content -Raw (Join-Path $dir 'manifest.json') | ConvertFrom-Json)
+        if ($cases.Count -eq 0) { throw "Empty manifest for $framework" }
+        foreach ($case in $cases) {
+            if ($case.file -notmatch '^[a-zA-Z0-9_]+\.xml$') { throw 'Unexpected filename in manifest' }
+            $file = Join-Path $dir $case.file
+            $report = Join-Path $ReportRoot "$framework/$($case.file)"
+            New-Item -ItemType Directory -Force $report | Out-Null
+            try {
+                switch ($case.validator) {
+                    'mustang' { $r = Invoke-MustangCheck -File $file -InstallPath $install -ReportPath (Join-Path $report 'mustang.xml') }
+                    'kosit' { $r = Invoke-XRechnungCheck -File $file -InstallPath $install -ReportDirectory $report }
+                    default { throw 'Unknown validator in manifest' }
+                }
+                if ($null -eq $r -or $r.IsValid -ne $true) { $failures++ }
+                $summary.Add([pscustomobject]@{ Framework=$framework; File=$case.file; Validator=$case.validator; IsValid=($r.IsValid -eq $true); Version=$r.Version; ConfigurationVersion=$r.ConfigurationVersion; Messages=$r.Messages })
+                Write-Host "$framework $($case.file): $($r.IsValid)"
+            } catch {
+                $failures++
+                $summary.Add([pscustomobject]@{ Framework=$framework; File=$case.file; Validator=$case.validator; IsValid=$false; Error=$_.Exception.Message })
+                Write-Warning $_.Exception.Message
+            }
+        }
+    }
+    @{PSERechnungCommit=$actual; LatestValidators=[bool]$LatestValidators; Pins=$lock; Results=$summary} | ConvertTo-Json -Depth 12 | Set-Content -Encoding utf8 (Join-Path $ReportRoot 'summary.json')
+    if ($failures -ne 0) { throw "$failures validation failure(s)" }
+} finally { Remove-Item -LiteralPath $temp -Recurse -Force }

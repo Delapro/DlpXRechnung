@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net48;net11.0</TargetFrameworks>
+    <AssemblyName>DlpXRechnung</AssemblyName>
+    <RootNamespace>DlpXRechnung</RootNamespace>
+    <LangVersion>7.3</LangVersion>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <Version Condition="'$(DlpVersion)' == ''">1.0.2</Version>
+    <Version Condition="'$(DlpVersion)' != ''">$(DlpVersion)</Version>
+    <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
+    <Deterministic>true</Deterministic>
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../vendor/ZUGFeRD-csharp-maintained/ZUGFeRD/ZUGFeRD.csproj" />
+    <Reference Include="System.Xml.Linq" Condition="'$(TargetFramework)' == 'net48'" />
+    <EmbeddedResource Include="../LICENSE" LogicalName="Dlp.License.Project" />
+    <EmbeddedResource Include="../NOTICE" LogicalName="Dlp.License.Notice" />
+    <EmbeddedResource Include="../build/GeneratedNotices.txt" LogicalName="Dlp.License.ThirdParty" Condition="Exists('../build/GeneratedNotices.txt')" />
+    <EmbeddedResource Include="../THIRD-PARTY-NOTICES.txt" LogicalName="Dlp.License.ThirdParty" Condition="!Exists('../build/GeneratedNotices.txt')" />
+    <EmbeddedResource Include="../vendor/ZUGFeRD-csharp-maintained/LICENSE.txt" LogicalName="Dlp.License.Computerhof" />
+  </ItemGroup>
+  <Target Name="EmbedManagedDependencies" AfterTargets="ResolveReferences" BeforeTargets="PrepareResources" Condition="'$(TargetFramework)' == 'net48'">
+    <ItemGroup>
+      <EmbeddedResource Include="@(ReferenceCopyLocalPaths)" Condition="'%(ReferenceCopyLocalPaths.Extension)' == '.dll' and '%(ReferenceCopyLocalPaths.DestinationSubDirectory)' == ''">
+        <LogicalName>Dlp.Dep.%(ReferenceCopyLocalPaths.Filename).dll</LogicalName>
+        <WithCulture>false</WithCulture>
+        <Type>Non-Resx</Type>
+      </EmbeddedResource>
+    </ItemGroup>
+  </Target>
+</Project>
