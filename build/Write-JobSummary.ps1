@@ -17,6 +17,7 @@ $lines = [Collections.Generic.List[string]]::new()
 $symbols = @{success='✅';failure='❌';cancelled='⛔';skipped='⏭️'}
 $meaning = @{
     'net48-dist' = '📦 Einzelne NET48-EXE (ILRepack) mit eingebetteten Lizenzinformationen'
+    'DlpXRechnung.exe' = '🧪 Temporärer Direktupload derselben NET48-EXE ohne ZIP-Container'
     'xml-net48' = '🪟 Unter Windows erzeugte Testrechnungen und Manifest'
     'xml-net11.0' = '🐧 Unter Linux erzeugte Testrechnungen und Manifest'
     'validation-reports' = '📋 Mustang-/KoSIT-Prüfberichte beider Plattformen'

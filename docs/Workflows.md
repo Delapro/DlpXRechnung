@@ -27,7 +27,7 @@ Die Symbole sind eine Klassifikation in der Dokumentation, keine Statusanzeige. 
 
 | Job-ID | Anzeigename | Runner | Aufgabe | Ergebnis/Artefakt |
 |---|---|---|---|---|
-| `build` (NET48) | `net48 (windows-2022)` | Windows Server 2022 | Computerhof beziehen; NET48 kompilieren; ILRepack und PE-Prüfung; CLI/XML-Tests der gemergten EXE einschließlich Einzel-EXE-Test, Build-Kennung und Lizenzexport | `xml-net48`, `net48-dist` |
+| `build` (NET48) | `net48 (windows-2022)` | Windows Server 2022 | Computerhof beziehen; NET48 kompilieren; ILRepack und PE-Prüfung; CLI/XML-Tests der gemergten EXE einschließlich Einzel-EXE-Test, Build-Kennung und Lizenzexport | `xml-net48`, `net48-dist`; temporär zusätzlich `DlpXRechnung.exe` ohne ZIP (kein Tag) |
 | `build` (NET11) | `net11.0 (ubuntu-24.04)` | Ubuntu 24.04 | NET11 kompilieren und tatsächlich ausführen; dieselben fachlichen Tests unter Linux | `xml-net11.0` |
 | `validate` | `Compare and validate on Windows` | Windows Server 2022 | XML beider Plattformen semantisch vergleichen; mit PS-E-Rechnung, Mustang und KoSIT prüfen | `validation-reports` |
 
@@ -44,6 +44,7 @@ Die Artefakte eines CI-Laufs sind unter dessen **Summary**-Seite erreichbar. Fü
 | Artefakt | Inhalt | Bedeutung |
 |---|---|---|
 | 📦 `net48-dist` | Nur die mit ILRepack zusammengeführte `DlpXRechnung.exe`; vollständige Lizenztexte in der EXE eingebettet | Produktive Anwendung für DeLaPro (getesteter CI-Build, noch keine fachliche Produktivfreigabe). Lizenzanzeige mit `--licenses`, Dateiexport mit `--export-licenses [PATH]`. |
+| 🧪 `DlpXRechnung.exe` | Optionaler temporärer Direktupload ohne ZIP (`archive: false`), nur NET48 außerhalb von Tags; exakt dieselbe Datei wie in `net48-dist` | Vergleich der Verpackungsform; kein Release-Artefakt und kein zusätzliches Release-Gate. SHA256 der EXE in der Build-Summary. Sicherheitswarnungen nicht umgehen. |
 | 📋 `validation-reports` | `summary.json` sowie Mustang-/KoSIT-Prüfberichte beider Plattformen | Nachweis der Validierung der Testrechnungen; bei Fehlern ggf. unvollständig |
 | 🐧 `xml-net11.0` | Unter Linux erzeugte Testrechnungen (derzeit 11 XMLs) und `manifest.json` | Nachweis der plattformunabhängigen Funktion, Vergleichs- und Validierungseingabe |
 | 🪟 `xml-net48` | Unter Windows erzeugte Testrechnungen (derzeit 11 XMLs) und `manifest.json` | Nachweis der Funktion unter NET48, Vergleichs- und Validierungseingabe |
@@ -61,7 +62,7 @@ Eigene Workflows schreiben am Job-Ende Markdown nach `GITHUB_STEP_SUMMARY`. In d
 - 🧭 `summary` (`Workflow overview`): Ubuntu 24.04, nach `build`, `validate`, `compatibility`, `release` (auch wenn diese fehlschlagen oder übersprungen werden), Statusübersicht, Link zu den Artefakten und dieser Erklärung. Nur Anzeige, keine Artefakte, nur Leserechte, kein Release-Gate.
 - 🛡️ CodeQL: eigene Sicherheits-Zusammenfassung mit Link zu Befunden; kein Laufzeitnachweis.
 
-Die CI-Job-Zusammenfassungen verwenden eine kompakte Kopfzeile mit Titel, Status, Zweck und dem Link **📚 Workflow-Infos**. Pro Artefakt stehen Name, Beschreibung und Upload-Link nebeneinander; darunter bleibt der aufklappbare Verzeichnisbaum in voller Breite. Beim NET48-Job erscheint `net48-dist` zuerst, danach `xml-net48`. GitHub bestimmt die endgültige Darstellung und den Umbruch; die Formatierung verwendet HTML-Tabellen ohne eigenes CSS. Der Link führt zur Artefakt-Erklärung des jeweiligen Commits.
+Die CI-Job-Zusammenfassungen verwenden eine kompakte Kopfzeile mit Titel, Status, Zweck und dem Link **📚 Workflow-Infos**. Pro Artefakt stehen Name, Beschreibung und Upload-Link nebeneinander; darunter bleibt der aufklappbare Verzeichnisbaum in voller Breite. Beim NET48-Job erscheint `net48-dist` zuerst, während der temporären Diagnose gegebenenfalls `DlpXRechnung.exe` direkt danach, anschließend `xml-net48`. GitHub bestimmt die endgültige Darstellung und den Umbruch; die Formatierung verwendet HTML-Tabellen ohne eigenes CSS. Der Link führt zur Artefakt-Erklärung des jeweiligen Commits.
 
 Die Bäume werden von [Write-JobSummary.ps1](../build/Write-JobSummary.ps1) aus den realen Dateien im jeweiligen Upload-Verzeichnis erzeugt, nicht aus einer fest eingetragenen Dateiliste. Der HTML-Block `details`/`summary` lässt sich auf GitHub ausklappen. Nur Namen, Größen und Prüfergebnisse, keine Rechnungsinhalte werden in die Zusammenfassung geschrieben. Bei fehlgeschlagenem Upload wird kein Download-Link vorgetäuscht. Die Dateiliste bezieht sich auf den lokalen Upload-Pfad; sie ist kein separater ZIP-Integritätsnachweis.
 
@@ -137,3 +138,7 @@ Der manuelle Diagnoseworkflow wurde nach erfolgreichem Vergleich und ausdrückli
 Der reguläre Windows-Build kompiliert DlpXRechnung und Computerhof mit normalen Referenzen in einem frischen temporären Verzeichnis. `build/Merge-Net48.ps1` installiert [dotnet-ilrepack 2.0.48](https://www.nuget.org/packages/dotnet-ilrepack/2.0.48) (Pin in `build/ILRepack.version`) als temporäres Entwicklungswerkzeug, führt die Copy-local-Assemblies mit den NET48-Referenzassemblies zusammen und prüft das PE auf verbleibende nicht zum Framework gehörende Assembly-Referenzen, den entfernten Resolver und die drei Lizenzressourcen. Unerwartete Satelliten/DLL-Verzeichnisse oder nicht verwaltete DLLs führen zu einem Fehler. Keine Konfliktunterdrückung, kein Rückfall auf die alte Verpackung. Anschließend führt `Build.ps1` die unveränderten PowerShell-Smoke-Tests ausschließlich gegen die gemergte EXE aus; erst nach Erfolg erfolgt die Übernahme nach `dist/`. `-SkipTests` ist ausschließlich für lokale Diagnose zulässig, nicht für CI/Release. Temporäre Build- und Tooldateien werden entfernt.
 
 Die NET48-EXE im `net48-dist`-Artefakt ist genau das getestete Ergebnis. Die vorhandenen XML-Vergleiche, Validatoren, Release-Gates und NET11-Builds bleiben unverändert. Kein ILRepack-Tool auf dem Client. CodeSigning nur im tatsächlichen Release; der Signierprozess ist noch nicht implementiert. Die Sicherheitswarnung in Chrome ist davon unabhängig zu klären.
+
+### Temporäre Diagnose des Downloadformats
+
+`actions/upload-artifact` v7 unterstützt `archive: false` für einzelne Dateien (der Dateiname ist zugleich der Artefaktname). Die unveränderte, getestete EXE wird zusätzlich direkt hochgeladen, ohne den regulären ZIP-Upload, Release-Download oder die fachlichen Prüfungen zu ändern. Ein Fehlschlag des optionalen Uploads wird in der Summary angezeigt. Nach Abschluss der Untersuchung den zusätzlichen Upload und seine Summary-Einträge wieder entfernen. Siehe [GitHub-Changelog vom 26.02.2026](https://blog.github.com/changelog/2026-02-26-github-actions-now-supports-uploading-and-downloading-non-zipped-artifacts/). Eine abweichende Malware-Erkennung beim Download ist kein Freigabenachweis.
