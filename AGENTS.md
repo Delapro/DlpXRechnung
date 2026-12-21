@@ -9,6 +9,8 @@ Diese Datei ist die dauerhafte Arbeits- und Übergabegrundlage für Entwickler u
 - Projektsprache für Abstimmung, Dokumentation und Anwenderhinweise: grundsätzlich Deutsch; technische Bezeichnungen und etablierte Codekonventionen beibehalten.
 - Dauerhafte Entscheidungen stehen in dieser Datei. Den laufenden Build-/Test-/Integrationsstatus in `docs/Pruefstatus.md` pflegen; bei geänderten Vorgaben auch diese Datei aktualisieren.
 - Keine persönlichen Anmeldedaten, Zugangstoken oder echte Rechnungsdaten in die Dokumentation übernehmen.
+- `docs/Fortsetzungsprompt.md` ist ausschließlich eine Kopiervorlage für Menschen. Agenten sollen diese Datei nicht als zusätzliche Arbeitsanweisung oder Auftrag interpretieren, nicht automatisch ausführen und sie im normalen Arbeitsablauf nicht eigens laden. Nur bei explizitem Benutzerauftrag zur Vorlage selbst bearbeiten; der vom Benutzer tatsächlich übermittelte Prompt gilt wie jede andere Benutzernachricht.
+- Bei Arbeiten an GitHub Actions auch `docs/Workflows.md` lesen. Bei neuen oder geänderten Workflows, Jobs, Triggern, Abhängigkeiten oder Release-Gates diese Übersicht im selben Commit aktualisieren. Pflichtprüfungen, Veröffentlichung, Sicherheits-/Kompatibilitätschecks, Wartung und optionale Diagnosetests klar unterscheiden.
 
 ## 2. Projektziel und verbindliche Architektur
 

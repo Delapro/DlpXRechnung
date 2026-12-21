@@ -6,6 +6,16 @@ CLI-Konverter für ZUGFeRD-/Factur-X- und XRechnungs-XML (CII) aus dem dokumenti
 
 Stand 1.0.2: Source-Kandidat für die erste CI-Abnahme; noch nicht kompiliert oder mit realen Validatoren geprüft. Keine fertige EXE im Source-Archiv.
 
+## 🧭 Projektorientierung
+
+| Dokument | Zweck |
+|---|---|
+| [AGENTS.md](AGENTS.md) | Verbindliche Projekt- und Entwicklungsvorgaben |
+| [💬 Fortsetzungsprompt](docs/Fortsetzungsprompt.md) | Kopiervorlage für einen neuen Chat (nur für Menschen) |
+| [⚙️ Workflow-Übersicht](docs/Workflows.md) | Release-Pflichtprüfungen, Sicherheit, Wartung und Diagnose |
+| [Prüfstatus](docs/Pruefstatus.md) | Aktueller Stand der technischen Abnahme |
+| [Transferformat](docs/TransferFormat.md) | Technischer Vertrag für die Eingabe-XML |
+
 ## Verwendung
 
 ```bat
@@ -58,6 +68,8 @@ Der erste Aufruf läuft unter Windows, der zweite unter Linux oder Windows. `-Sk
 Computerhof 18.3.0 wird anhand des vollständigen Commit-Hashes in `build/Computerhof.version` bezogen. Nur das XML-Projekt wird gebaut, mit NET48/NET8 als Upstream-Zielen; NET11 konsumiert die NET8-Assembly. Der Build ändert die Upstream-Projektdatei lokal (keine C#-Änderung), deaktiviert die Paketerstellung und sammelt verfügbare Lizenz-/NOTICE-Dateien. Kein Fremdsource im Git-Repository. `src/ComputerhofGenerator.cs` bildet die Generatorgrenze für einen späteren Balsoft-Adapter; der fachliche Mapper bleibt vorerst Computerhof-spezifisch.
 
 ## CI / Release
+
+Die [Workflow-Übersicht](docs/Workflows.md) beschreibt die Jobs, Auslöser, Abhängigkeiten und Release-Relevanz im Detail.
 
 `.github/workflows/ci.yml`:
 
