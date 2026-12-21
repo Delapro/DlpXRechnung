@@ -21,6 +21,7 @@ $meaning = @{
     'xml-net11.0' = '🐧 Unter Linux erzeugte Testrechnungen und Manifest'
     'validation-reports' = '📋 Mustang-/KoSIT-Prüfberichte beider Plattformen'
     'compatibility-reports' = '🔄 Berichte des zusätzlichen Tests mit aktuellen Validatoren'
+    'ilrepack-diagnostics' = '🧪 Vergleichs-XMLs, Prüfnachweise und Metadaten des ILRepack-Versuchs (kein Release)'
     'Release-Dateien' = '📦 EXE, ZIP-Pakete und SHA256-Prüfsummen für das Release'
 }
 # GitHub renders HTML tables in Markdown summaries. Keep the expandable

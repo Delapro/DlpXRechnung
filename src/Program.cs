@@ -13,9 +13,10 @@ namespace DlpXRechnung
         private static int Main(string[] args)
         {
             Console.OutputEncoding = new UTF8Encoding(false);
-#if NETFRAMEWORK
+#if DLP_EMBEDDED_DEPENDENCIES
             AppDomain.CurrentDomain.AssemblyResolve += ResolveEmbeddedAssembly;
-#else
+#endif
+#if !NETFRAMEWORK
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 #endif
             return Run(args);
@@ -28,7 +29,7 @@ namespace DlpXRechnung
             return Cli.Run(args);
         }
 
- #if NETFRAMEWORK
+ #if DLP_EMBEDDED_DEPENDENCIES
         private static Assembly ResolveEmbeddedAssembly(object sender, ResolveEventArgs args)
         {
             var requested = new AssemblyName(args.Name);

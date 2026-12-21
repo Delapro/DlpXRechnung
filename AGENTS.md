@@ -193,3 +193,9 @@ Nach jeder relevanten Änderung:
 - Weiterführende private Referenzen, nur wenn für DeLaPro-Änderungen nötig: `_DLPSource(20261220-073046).ZIP`, `_DLPSource-FORMREP(9).zip`, `DeLaPro_XRechnung_ZUGFeRD_Patch(1).zip`, `DeLaPro_ERechnung_Aenderungen.zip`, `DeLaPro_ERechnung_Source_20261220.zip` und `README_Integration.txt`. Bei späteren Arbeiten aktuelle Dateien vom Projektverantwortlichen beziehen, falls sie nicht verfügbar sind. Der frühere Chat ist keine notwendige Voraussetzung.
 
 **Bei einem neuen Chat:** Diese Datei und den aktuellen Repository-Stand als Arbeitsgrundlage verwenden. Zunächst den neuesten tatsächlichen Prüfstatus ermitteln; die hier dokumentierten Architekturgrenzen und Benutzervorgaben respektieren. Keine bereits entschiedenen Grundlagen erneut zur Diskussion stellen, sofern neue technische Erkenntnisse keine Änderung erfordern.
+
+
+### NET48-Verpackungsdiagnose und Release-Signierung
+
+- CodeSigning ausschließlich beim tatsächlichen Release, nicht bei normalen CI-/Diagnose-Läufen. Signierverfahren und Schlüsselverwaltung sind noch festzulegen; nach Signierung Signatur und Funktion prüfen, dann SHA256-Prüfsummen der endgültigen Dateien erzeugen. Kein Zugriff auf Signierschlüssel in Test-Workflows.
+- ILRepack ist vorläufig nur ein manueller Verpackungsversuch, kein neuer Standard und kein Release-Gate. Siehe `docs/Workflows.md` und `docs/Pruefstatus.md`. Normaler NET48-/NET11-Build und fachliche Schnittstellen bleiben erhalten, bis eine bewusste Freigabe der Alternative erfolgt. Bibliotheken bleiben separat gepinnt; keine dauerhafte Sourcekopie oder unnötiger Fork. Der ILRepack-Pin gilt nur für das Build-Werkzeug. Die Diagnose darf keine Sicherheitswarnungen umgehen; erfolgreicher Funktionsvergleich ist kein Sicherheitsnachweis.

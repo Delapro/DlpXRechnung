@@ -1,7 +1,7 @@
 #requires -Version 7.0
 param([ValidateSet('net48','net11.0')][string]$Framework = $(if ($IsWindows) {'net48'} else {'net11.0'}),
       [ValidateSet('Debug','Release')][string]$Configuration = 'Release',
-      [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '1.0.2', [switch]$SkipTests)
+      [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '1.0.2', [switch]$SkipTests, [switch]$SkipDistribution)
 $ErrorActionPreference = 'Stop'
 if ($Framework -eq 'net48' -and -not $IsWindows) { throw 'NET48 runtime tests require Windows.' }
 Push-Location $PSScriptRoot
@@ -50,7 +50,7 @@ try {
     if (-not $SkipTests) {
         & ./Tests/SmokeTest.ps1 -Framework $Framework -Binary $binary -Results "TestResults/$Framework" -Version $Version -ExpectedNotices 'build/GeneratedNotices.txt'
     }
-    if ($Framework -eq 'net48') {
+    if ($Framework -eq 'net48' -and -not $SkipDistribution) {
         New-Item -ItemType Directory -Force dist | Out-Null
         Copy-Item $binary dist/DlpXRechnung.exe -Force
         # dist is generated output; remove only known legacy distribution files.

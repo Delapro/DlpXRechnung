@@ -1,7 +1,8 @@
 #requires -Version 7.0
 param([Parameter(Mandatory)][string]$ResultsRoot,
       [Parameter(Mandatory)][string]$ReportRoot,
-      [switch]$LatestValidators)
+      [switch]$LatestValidators,
+      [ValidateSet('net48','net11.0')][string[]]$Frameworks = @('net48','net11.0'))
 $ErrorActionPreference = 'Stop'
 if (-not $IsWindows) { throw 'PS-E-Rechnung validation currently requires Windows.' }
 $root = Split-Path $PSScriptRoot -Parent
@@ -32,7 +33,7 @@ try {
     }
     $summary = [Collections.Generic.List[object]]::new()
     $failures = 0
-    foreach ($framework in @('net48','net11.0')) {
+    foreach ($framework in $Frameworks) {
         $dir = Join-Path $ResultsRoot $framework
         $cases = @(Get-Content -Raw (Join-Path $dir 'manifest.json') | ConvertFrom-Json)
         if ($cases.Count -eq 0) { throw "Empty manifest for $framework" }

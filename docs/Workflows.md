@@ -20,7 +20,7 @@ Die Symbole sind eine Klassifikation in der Dokumentation, keine Statusanzeige. 
 | [CI and release](https://github.com/Delapro/DlpXRechnung/actions/workflows/ci.yml) | [ci.yml](../.github/workflows/ci.yml) | 🔒 Build/Test/Validierung · 📦 Release · 🔄 Kompatibilität | **Ja**, Jobs `build` (beide Plattformen) und `validate` |
 | [CodeQL](https://github.com/Delapro/DlpXRechnung/actions/workflows/codeql.yml) | [codeql.yml](../.github/workflows/codeql.yml) | 🛡️ Sicherheit | Nein, derzeit unabhängig |
 | Dependabot Updates | [dependabot.yml](../.github/dependabot.yml) | 🧰 Wartung | Nein; von GitHub verwaltete Läufe, keine eigene Workflow-YAML |
-| Runner-Diagnose (reservierte Kategorie) | — | 🧪 Diagnose | Nein; derzeit kein separater Workflow vorhanden |
+| [🧪 Diagnose – ILRepack NET48](https://github.com/Delapro/DlpXRechnung/actions/workflows/diagnose-ilrepack.yml) | [diagnose-ilrepack.yml](../.github/workflows/diagnose-ilrepack.yml) | 🧪 Diagnose | Nein; nur manuell |
 
 ## 🔒 CI and release – Pflichtprüfungen
 
@@ -48,6 +48,7 @@ Die Artefakte eines CI-Laufs sind unter dessen **Summary**-Seite erreichbar. Fü
 | 📋 `validation-reports` | `summary.json` sowie Mustang-/KoSIT-Prüfberichte beider Plattformen | Nachweis der Validierung der Testrechnungen; bei Fehlern ggf. unvollständig |
 | 🐧 `xml-net11.0` | Unter Linux erzeugte Testrechnungen (derzeit 11 XMLs) und `manifest.json` | Nachweis der plattformunabhängigen Funktion, Vergleichs- und Validierungseingabe |
 | 🪟 `xml-net48` | Unter Windows erzeugte Testrechnungen (derzeit 11 XMLs) und `manifest.json` | Nachweis der Funktion unter NET48, Vergleichs- und Validierungseingabe |
+| 🧪 `ilrepack-diagnostics` | Vergleichs-XMLs beider NET48-Verpackungen, Merge-Protokoll, Metadaten/Hashes und Validatorberichte | Technischer Verpackungsvergleich; keine EXE, kein Release |
 | 🔄 `compatibility-reports` | Berichte des Zeitplan-Jobs mit aktuellen Validatoren | Zusätzlicher Kompatibilitätsnachweis, kein Release-Gate |
 
 Die SHA256-Angabe neben einem GitHub-Artefakt betrifft den Upload, nicht die fachliche Gleichheit der XMLs. Unterschiedliche ZIP-Größen oder Prüfsummen sind möglich, auch wenn der XML-Vergleich erfolgreich ist.
@@ -129,3 +130,24 @@ Für einen Fehlerbericht: Link zum Lauf, Commit, Job und ersten aussagekräftige
 ## 📝 Pflege bei neuen Workflows
 
 Bei jeder Erstellung, Umbenennung oder Änderung eines Workflows diese Übersicht im selben Commit mitpflegen. Bei eigenen Workflows zusätzlich lesbare Job-Zusammenfassungen und Links zur Artefakt-Erklärung pflegen. Je Workflow bzw. relevantem Job: Anzeigename und Datei, Kategorie, Auslöser, Plattform, Zweck, Abhängigkeiten, Artefakte, Berechtigungen sowie tatsächliche Release-Relevanz festhalten. Diagnosetests als solche benennen und ihre Lebensdauer angeben. Emoji-Präfixe können bei neuen Workflows auch als Anzeigenamen verwendet werden; bestehende Check-Namen erst nach Prüfung von Branchschutz/Required Checks ändern. Job-IDs, Abhängigkeiten und Trigger nicht allein für eine kosmetische Umbenennung ändern.
+
+
+## 🧪 Diagnose – ILRepack NET48
+
+Eigenständiger, nur manuell startbarer Workflow (`workflow_dispatch`), Runner Windows Server 2022, SDK 11, Java 21, `contents: read`. Er nutzt die bestehenden Pins, Smoke-Tests und die offizielle XML-Validierung. Kein `needs`-Verweis aus CI/Release, keine Schreibrechte, keine Signierung und kein automatisches Release. Der normale Build bleibt bei der bisherigen Verpackung.
+
+1. Normale NET48-EXE bauen, ohne `dist/` zu überschreiben; sämtliche Smoke-Tests ausführen.
+2. NET48 erneut mit regulären Projekt-/DLL-Referenzen kompilieren (`DlpUseEmbeddedDependencies=false`). Nur diese Variante hat weder eingebettete DLLs noch den eigenen Assembly-Resolver.
+3. Das Build-Werkzeug [dotnet-ilrepack](https://www.nuget.org/packages/dotnet-ilrepack/2.0.48) aus NuGet in einem temporären Verzeichnis installieren (Pin: `build/ILRepack.version`). Version 2.0.48 ist ein .NET-10-Tool; der SDK-11-Aufruf erlaubt Runtime-Rollforward. Keine Client-Abhängigkeit, kein Tool-Code wird bewusst in die Anwendung gemergt.
+4. Copy-local-DLLs mit der Anwendung zusammenführen, NET48-Referenzassemblies zur Auflösung verwenden. Unerwartete Satelliten/DLL-Verzeichnisse oder nicht verwaltete DLLs stoppen den Versuch; keine generelle Konfliktunterdrückung.
+5. PE-Metadaten prüfen: keine externen Referenzen auf gemergte Assemblies, kein alter Resolver, alle drei Lizenzressourcen erhalten. Dieselben CLI-/Lizenz-/XML-Tests mit isolierter Einzel-EXE ausführen, anschließend XMLs semantisch mit der normalen NET48-Variante vergleichen.
+6. Die gemergten 11 XML-Varianten unter Windows mit `Validate.ps1 -Frameworks net48` und den bisherigen gepinnten Validatoren prüfen. `ilrepack-diagnostics` enthält ausschließlich Nachweise und Testdaten, die Summary zeigt Status, Größen/Hashes, aufklappbaren Inhaltsbaum und Validierung. Die experimentelle EXE bleibt nur lokal bzw. im temporären Runner-Dateisystem; sie wird nicht veröffentlicht.
+
+Lokaler Vergleich (PowerShell 7 auf Windows, .NET SDK 11, NET48-Referenzassemblies bzw. NuGet-Fallback):
+
+```powershell
+pwsh -File ./build/Test-ILRepack.ps1 -ResultsRoot TestResults/ILRepack
+pwsh -File ./Tests/Validate.ps1 -ResultsRoot TestResults/ILRepack/evidence/merged -ReportRoot TestResults/ILRepack/evidence/validation -Frameworks net48
+```
+
+Für die zweite Zeile sind Java und die bisherigen Validator-Voraussetzungen nötig. Einen neuen Ergebnisordner pro Lauf wählen; vorhandene Ordner werden nicht gelöscht. Die experimentelle EXE liegt bei erfolgreichem Funktionsvergleich unter `TestResults/ILRepack/candidate/`. Sie ist kein freigegebener Build. Die Diagnose ist nach einer bewussten Entscheidung über die NET48-Verpackung zu entfernen oder in die reguläre CI zu überführen; erst dann Release- und Lizenzprüfung aktualisieren. Ein grüner Vergleich beweist weder das Ausbleiben von Malware-Erkennungen noch die Sicherheit der Software. Sicherheitswarnungen unabhängig prüfen, nicht umgehen.
