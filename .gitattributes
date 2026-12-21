@@ -1,5 +1,8 @@
-* text=auto
+# Textdateien plattformuebergreifend mit LF; Binaerdateien automatisch erkennen.
+* text=auto eol=lf
 *.cs text eol=lf
 *.ps1 text eol=lf
 *.yml text eol=lf
-Tests/sample.transfer.xml -text
+
+# Originalbytes des Windows-1252-/CRLF-Testfalls erhalten.
+Tests/sample.transfer.xml -text !eol
