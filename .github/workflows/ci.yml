@@ -53,7 +53,7 @@ jobs:
         if: matrix.framework == 'net48'
         with:
           name: net48-dist
-          path: dist/
+          path: dist/DlpXRechnung.exe
           if-no-files-found: error
       - name: Build and artifact summary
         continue-on-error: true # Display only, never masks a failed build/test/validator.
@@ -202,7 +202,15 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $tag = $env:RELEASE_TAG
           if ($tag -notmatch '^v\d+\.\d+\.\d+$') { throw 'Invalid release tag' }
-          Compress-Archive -Path release/* -DestinationPath DlpXRechnung-net48.zip
+          # Recover the exact license bytes from the tested executable; never rebuild it.
+          & ./release/DlpXRechnung.exe --export-licenses release
+          if ($LASTEXITCODE) { throw 'License export from tested executable failed' }
+          $releaseFiles = @('DlpXRechnung.exe','LICENSE','NOTICE','THIRD-PARTY-NOTICES.txt')
+          foreach ($name in $releaseFiles) {
+            $file = Join-Path release $name
+            if (-not (Test-Path -LiteralPath $file -PathType Leaf) -or (Get-Item -LiteralPath $file).Length -eq 0) { throw "Missing or empty release file: $name" }
+          }
+          Compress-Archive -LiteralPath ($releaseFiles | ForEach-Object { Join-Path release $_ }) -DestinationPath DlpXRechnung-net48.zip
           Compress-Archive -Path reports/* -DestinationPath ValidationReports.zip
           $files = @('release/DlpXRechnung.exe','DlpXRechnung-net48.zip','ValidationReports.zip')
           $files | ForEach-Object { "$( (Get-FileHash -Algorithm SHA256 $_).Hash.ToLowerInvariant() )  $(Split-Path -Leaf $_)" } | Set-Content -Encoding utf8 SHA256SUMS.txt

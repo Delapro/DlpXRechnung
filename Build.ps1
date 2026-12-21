@@ -14,6 +14,7 @@ try {
     $notices.Add([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'THIRD-PARTY-NOTICES.txt')))
     $notices.Add('Upstream commit: ' + (Get-Content -Raw build/VendorCommit.txt))
     $vendor = 'vendor/ZUGFeRD-csharp-maintained'
+    if (-not (Test-Path -LiteralPath "$vendor/LICENSE.txt" -PathType Leaf)) { throw 'Computerhof LICENSE.txt missing' }
     foreach ($dir in @($vendor, "$vendor/ZUGFeRD")) {
         foreach ($file in (Get-ChildItem -LiteralPath $dir -File | Where-Object Name -Match '^(LICENSE|LICENCE|NOTICE|THIRD[-_ ]?PARTY[-_ ]?NOTICES)(\.|$)')) {
             $notices.Add("`n===== $($file.Name) =====`n" + [IO.File]::ReadAllText($file.FullName))
@@ -47,12 +48,15 @@ try {
     $binary = if ($Framework -eq 'net48') { "$bin/DlpXRechnung.exe" } else { "$bin/DlpXRechnung.dll" }
     if (-not (Test-Path $binary)) { throw 'Missing output binary' }
     if (-not $SkipTests) {
-        & ./Tests/SmokeTest.ps1 -Framework $Framework -Binary $binary -Results "TestResults/$Framework" -Version $Version
+        & ./Tests/SmokeTest.ps1 -Framework $Framework -Binary $binary -Results "TestResults/$Framework" -Version $Version -ExpectedNotices 'build/GeneratedNotices.txt'
     }
     if ($Framework -eq 'net48') {
         New-Item -ItemType Directory -Force dist | Out-Null
         Copy-Item $binary dist/DlpXRechnung.exe -Force
-        Copy-Item LICENSE,NOTICE dist -Force
-        Copy-Item build/GeneratedNotices.txt dist/THIRD-PARTY-NOTICES.txt -Force
+        # dist is generated output; remove only known legacy distribution files.
+        foreach ($name in @('LICENSE','NOTICE','THIRD-PARTY-NOTICES.txt')) {
+            $old = Join-Path 'dist' $name
+            if (Test-Path -LiteralPath $old -PathType Leaf) { Remove-Item -LiteralPath $old -Force }
+        }
     }
 } finally { Pop-Location }

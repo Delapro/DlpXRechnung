@@ -17,12 +17,14 @@
   <ItemGroup>
     <ProjectReference Include="../vendor/ZUGFeRD-csharp-maintained/ZUGFeRD/ZUGFeRD.csproj" />
     <Reference Include="System.Xml.Linq" Condition="'$(TargetFramework)' == 'net48'" />
+    <AssemblyMetadata Include="DlpTargetFramework" Value="$(TargetFramework)" />
     <EmbeddedResource Include="../LICENSE" LogicalName="Dlp.License.Project" />
     <EmbeddedResource Include="../NOTICE" LogicalName="Dlp.License.Notice" />
-    <EmbeddedResource Include="../build/GeneratedNotices.txt" LogicalName="Dlp.License.ThirdParty" Condition="Exists('../build/GeneratedNotices.txt')" />
-    <EmbeddedResource Include="../THIRD-PARTY-NOTICES.txt" LogicalName="Dlp.License.ThirdParty" Condition="!Exists('../build/GeneratedNotices.txt')" />
-    <EmbeddedResource Include="../vendor/ZUGFeRD-csharp-maintained/LICENSE.txt" LogicalName="Dlp.License.Computerhof" />
+    <EmbeddedResource Include="../build/GeneratedNotices.txt" LogicalName="Dlp.License.ThirdParty" />
   </ItemGroup>
+  <Target Name="RequireGeneratedNotices" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(MSBuildProjectDirectory)/../build/GeneratedNotices.txt')" Text="GeneratedNotices.txt is missing. Run Build.ps1 to prepare complete third-party notices before building." />
+  </Target>
   <Target Name="EmbedManagedDependencies" AfterTargets="ResolveReferences" BeforeTargets="PrepareResources" Condition="'$(TargetFramework)' == 'net48'">
     <ItemGroup>
       <EmbeddedResource Include="@(ReferenceCopyLocalPaths)" Condition="'%(ReferenceCopyLocalPaths.Extension)' == '.dll' and '%(ReferenceCopyLocalPaths.DestinationSubDirectory)' == ''">

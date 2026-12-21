@@ -4,12 +4,15 @@ param(
     [Parameter(Mandatory)][ValidateSet('net48','net11.0')][string]$Framework,
     [Parameter(Mandatory)][string]$Binary,
     [Parameter(Mandatory)][string]$Results,
-    [Parameter(Mandatory)][string]$Version
+    [Parameter(Mandatory)][string]$Version,
+    [string]$ExpectedNotices
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/TestHelpers.ps1"
 [Text.Encoding]::RegisterProvider([Text.CodePagesEncodingProvider]::Instance)
 $Binary = (Resolve-Path -LiteralPath $Binary).Path
+if ($ExpectedNotices) { $ExpectedNotices = (Resolve-Path -LiteralPath $ExpectedNotices).Path }
+$identity = "DlpXRechnung $Version [$Framework] (Computerhof v18.3.0)"
 $Results = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Results)
 [IO.Directory]::CreateDirectory($Results) | Out-Null
 $manifestPath = Join-Path $Results 'manifest.json'
@@ -55,7 +58,8 @@ function Write-TestInvoice {
     param([string]$Name, [string]$Source, [string]$Validator = 'mustang',
         [string]$Profile = 'EN16931', [string[]]$Extra = @(), [decimal]$Gross = 107, [string]$Kind = '380')
     $dest = Join-Path $work "$Name.xml"
-    Invoke-Cli -Expected 0 -Arguments (@($Source,$dest) + $Extra) | Out-Null
+    $run = Invoke-Cli -Expected 0 -Arguments (@($Source,$dest) + $Extra)
+    Assert-Test ($run.StdOut.StartsWith($identity, [StringComparison]::Ordinal)) "$Name : wrong or missing build identity in stdout"
     $raw = [IO.File]::ReadAllBytes($dest)
     $null = Read-StrictUtf8 $raw
     $doc = Read-TestXml $dest
@@ -93,11 +97,57 @@ try {
     }
     Copy-Item -LiteralPath $fixture -Destination (Join-Path $work 'sample.transfer.xml')
     $helpText = (Invoke-Cli -Expected 0).StdOut
-    Assert-Test ($helpText.Contains('--help') -and $helpText.Contains('--log-file')) 'Help incomplete'
+    Assert-Test ($helpText.StartsWith($identity, [StringComparison]::Ordinal)) 'Help: wrong build identity'
+    Assert-Test ($helpText.Contains('--help') -and $helpText.Contains('--log-file') -and $helpText.Contains('--export-licenses')) 'Help incomplete'
     foreach ($arg in @('--help','-h')) { Assert-Test ((Invoke-Cli 0 @($arg)).StdOut -ceq $helpText) "Help differs: $arg" }
-    Assert-Test ((Invoke-Cli 0 @('--version')).StdOut.Contains($Version)) 'Wrong version'
-    Assert-Test ((Invoke-Cli 0 @('--licenses')).StdOut.Contains('Apache License')) 'License missing'
-    Invoke-Cli 2 @('--no-such-option') | Out-Null
+    Assert-Test ((Invoke-Cli 0 @('--version')).StdOut.Trim() -ceq $identity) 'Wrong version or target framework'
+    $beforeDisplay = @(Get-ChildItem -LiteralPath $work -Force).Count
+    $licenses = (Invoke-Cli 0 @('--licenses')).StdOut
+    Assert-Test (@(Get-ChildItem -LiteralPath $work -Force).Count -eq $beforeDisplay) 'License display unexpectedly created files'
+    Assert-Test ($licenses.StartsWith($identity, [StringComparison]::Ordinal)) 'License output: wrong build identity'
+    Assert-Test ($licenses.Contains('Apache License')) 'License missing'
+    $licenseNames = @('LICENSE','NOTICE','THIRD-PARTY-NOTICES.txt')
+    $repo = Split-Path $PSScriptRoot -Parent
+    $expectedFiles = @{
+        'LICENSE' = Join-Path $repo 'LICENSE'
+        'NOTICE' = Join-Path $repo 'NOTICE'
+        'THIRD-PARTY-NOTICES.txt' = $ExpectedNotices
+    }
+    # Both modes work from the isolated EXE (NET48) or normal build (NET11).
+    $exportDir = Join-Path $work 'exported licenses'
+    $export = Invoke-Cli 0 @('--export-licenses', $exportDir)
+    Assert-Test ($export.StdOut.StartsWith($identity, [StringComparison]::Ordinal)) 'License export: wrong build identity'
+    Invoke-Cli 0 @('--export-licenses') | Out-Null
+    Assert-Test (@(Get-ChildItem -LiteralPath $exportDir -Force).Count -eq 3) 'Expected exactly three exported license files'
+    foreach ($name in $licenseNames) {
+        $exported = Join-Path $exportDir $name
+        $bytes = [IO.File]::ReadAllBytes($exported)
+        Assert-Test ($bytes.Length -gt 0) "Empty license: $name"
+        $text = Read-StrictUtf8 $bytes
+        Assert-Test ($licenses.Contains($text)) "License display and export differ: $name"
+        $hash = (Get-FileHash -LiteralPath $exported -Algorithm SHA256).Hash
+        Assert-Test ($hash -ceq (Get-FileHash -LiteralPath (Join-Path $work $name) -Algorithm SHA256).Hash) "Default and explicit export differ: $name"
+        if ($expectedFiles[$name]) {
+            Assert-Test ($hash -ceq (Get-FileHash -LiteralPath $expectedFiles[$name] -Algorithm SHA256).Hash) "Export differs from build license: $name"
+        }
+    }
+    # Build.ps1 passes GeneratedNotices.txt; standalone artifact tests may not have it.
+    if (-not $ExpectedNotices) { Write-Host 'No -ExpectedNotices supplied: generated notice byte comparison not available for this standalone test.' }
+    $thirdPartyText = Read-StrictUtf8 ([IO.File]::ReadAllBytes((Join-Path $exportDir 'THIRD-PARTY-NOTICES.txt')))
+    Assert-Test ($thirdPartyText.Contains('Upstream commit:') -and $thirdPartyText.Contains('Apache License')) 'Generated third-party notices incomplete'
+    $collision = Join-Path $work 'license collision'
+    [IO.Directory]::CreateDirectory($collision) | Out-Null
+    $sentinel = Join-Path $collision 'NOTICE'
+    [IO.File]::WriteAllText($sentinel, 'do not overwrite', $utf8)
+    Invoke-Cli 4 @('--export-licenses', $collision) | Out-Null
+    Assert-Test ([IO.File]::ReadAllText($sentinel) -ceq 'do not overwrite') 'Existing license file overwritten'
+    Assert-Test (@(Get-ChildItem -LiteralPath $collision -Force).Count -eq 1) 'Partial export despite existing target'
+    Invoke-Cli 4 @('--export-licenses', $exportDir) | Out-Null
+    Invoke-Cli 4 @('--export-licenses', $sentinel) | Out-Null
+    Invoke-Cli 2 @('--export-licenses','--debug') | Out-Null
+    Invoke-Cli 2 @('--export-licenses','dir1','dir2') | Out-Null
+    $badOption = Invoke-Cli 2 @('--no-such-option')
+    Assert-Test ($badOption.StdErr.Contains($identity)) 'Error output: wrong or missing build identity'
     Invoke-Cli 2 @('--debug') | Out-Null
     Invoke-Cli 2 @('--quiet','--verbose','sample.transfer.xml','bad.xml') | Out-Null
     Invoke-Cli 2 @('sample.transfer.xml','bad.xml','--log-file') | Out-Null
@@ -114,13 +164,19 @@ try {
     $log = [IO.File]::ReadAllBytes((Join-Path $work 'DlpXRechnung.log'))
     Assert-Test (-not (Test-Utf8Bom $log)) 'UTF-8 log contains a BOM'
     $logText = Read-StrictUtf8 $log
+    Assert-Test ($logText.Contains($identity)) 'Debug log: wrong or missing build identity'
     Assert-Test ($logText.Contains('Plausibilitätsprüfung')) 'Expected UTF-8 success message missing from log'
     Assert-Test (-not $logText.Contains('FIKTIVER')) 'Private fixture field in log'
     Assert-Test (-not (Test-Path -LiteralPath (Join-Path $work 'PrnDrv.LOG'))) 'PrnDrv.LOG created'
     Invoke-Cli 0 @('sample.transfer.xml','sample.xml','--quiet') | Out-Null
     Assert-Test ((Invoke-Cli 0 @('sample.transfer.xml','quiet.xml','--quiet')).StdOut -ceq '') 'Quiet mode wrote stdout'
     Invoke-Cli 0 @('--verbose','--log-file','custom log.txt','--','sample.transfer.xml','verbose.xml') | Out-Null
-    Assert-Test ((Get-Item -LiteralPath (Join-Path $work 'custom log.txt')).Length -gt 0) 'Custom log empty'
+    $customLog = Read-StrictUtf8 ([IO.File]::ReadAllBytes((Join-Path $work 'custom log.txt')))
+    Assert-Test ($customLog.Contains($identity)) 'Custom log: wrong or missing build identity'
+    $quietLogRun = Invoke-Cli 0 @('sample.transfer.xml','quiet.xml','--quiet','--log-file','quiet.log')
+    Assert-Test ($quietLogRun.StdOut -ceq '') 'Quiet mode with log wrote stdout'
+    $quietLog = Read-StrictUtf8 ([IO.File]::ReadAllBytes((Join-Path $work 'quiet.log')))
+    Assert-Test ($quietLog.Contains($identity)) 'Quiet mode log: wrong or missing build identity'
     Write-TestInvoice utf8 (New-Variant utf8) | Out-Null
     Write-TestInvoice extended (New-Variant extended @{'ExportSettings/Profile'='EXTENDED'}) -Profile EXTENDED | Out-Null
     Write-TestInvoice legacy20 (New-Variant legacy20 @{'ExportSettings/Version'='2.0'}) | Out-Null

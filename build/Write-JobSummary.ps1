@@ -16,7 +16,7 @@ if ($ArtifactNames.Count -ne $ArtifactPaths.Count -or ($ArtifactUrls.Count -gt 0
 $lines = [Collections.Generic.List[string]]::new()
 $symbols = @{success='✅';failure='❌';cancelled='⛔';skipped='⏭️'}
 $meaning = @{
-    'net48-dist' = '📦 Produktive NET48-EXE und Lizenzinformationen'
+    'net48-dist' = '📦 Einzelne NET48-EXE mit eingebetteten Lizenzinformationen'
     'xml-net48' = '🪟 Unter Windows erzeugte Testrechnungen und Manifest'
     'xml-net11.0' = '🐧 Unter Linux erzeugte Testrechnungen und Manifest'
     'validation-reports' = '📋 Mustang-/KoSIT-Prüfberichte beider Plattformen'

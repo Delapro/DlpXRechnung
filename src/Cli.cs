@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
@@ -10,7 +11,11 @@ namespace DlpXRechnung
 {
     internal static class Cli
     {
-        private static string BuildVersion { get { return typeof(Cli).Assembly.GetName().Version.ToString(3) + " (Computerhof v18.3.0)"; } }
+        private static readonly string BuildFramework = typeof(Cli).Assembly
+            .GetCustomAttributes(typeof(AssemblyMetadataAttribute), false).Cast<AssemblyMetadataAttribute>()
+            .Single(attribute => attribute.Key == "DlpTargetFramework").Value;
+        private static readonly string BuildIdentity = "DlpXRechnung " + typeof(Cli).Assembly.GetName().Version.ToString(3)
+            + " [" + BuildFramework + "] (Computerhof v18.3.0)";
         private static bool debug, verbose, quiet;
         private static string logFile;
         internal static int Run(string[] args)
@@ -20,8 +25,17 @@ namespace DlpXRechnung
             try
             {
                 if (args.Length == 0 || (args.Length == 1 && (args[0] == "--help" || args[0] == "-h"))) { Help(); return 0; }
-                if (args.Length == 1 && args[0] == "--version") { Console.WriteLine(BuildVersion); return 0; }
-                if (args.Length == 1 && args[0] == "--licenses") { Program.PrintLicenses(); return 0; }
+                if (args.Length == 1 && args[0] == "--version") { Console.WriteLine(BuildIdentity); return 0; }
+                if (args.Length == 1 && args[0] == "--licenses") { Console.WriteLine(BuildIdentity); Program.PrintLicenses(); return 0; }
+                if (args[0] == "--export-licenses")
+                {
+                    if (args.Length > 2 || (args.Length == 2 && (string.IsNullOrWhiteSpace(args[1]) || args[1].StartsWith("-", StringComparison.Ordinal))))
+                        throw new ArgumentException("--export-licenses erwartet optional genau ein Verzeichnis.");
+                    Console.WriteLine(BuildIdentity);
+                    Program.ExportLicenses(args.Length == 2 ? args[1] : Directory.GetCurrentDirectory());
+                    Console.WriteLine("OK: LICENSE, NOTICE und THIRD-PARTY-NOTICES.txt exportiert.");
+                    return 0;
+                }
                 var paths = new System.Collections.Generic.List<string>();
                 bool options = true;
                 string requestedLog = null;
@@ -66,7 +80,8 @@ namespace DlpXRechnung
                     using (var stream = File.Open(candidate, FileMode.Append, FileAccess.Write, FileShare.Read)) { }
                     logFile = candidate;
                 }
-                if (debug) Log("Start; " + BuildVersion + "; CLR " + Environment.Version);
+                if (!quiet) Console.WriteLine(BuildIdentity);
+                Log("Start; CLR " + Environment.Version);
                 if (verbose && !quiet) Console.WriteLine("Transfer-XML wird geprüft und in CII umgesetzt.");
                 Generate(input, output);
                 return 0;
@@ -118,26 +133,29 @@ namespace DlpXRechnung
         }
         private static int Error(int code, string message)
         {
-            Console.Error.WriteLine("FEHLER " + code + ": " + message);
+            Console.Error.WriteLine(BuildIdentity + ": FEHLER " + code + ": " + message);
             Log("FEHLER " + code + "; Details siehe stderr.");
             return code;
         }
         private static void Log(string message)
         {
             if (logFile == null) return;
-            try { File.AppendAllText(logFile, DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture) + " DlpXRechnung " + message.Replace('\r', ' ').Replace('\n', ' ') + Environment.NewLine, new UTF8Encoding(false)); }
+            try { File.AppendAllText(logFile, DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture) + " " + BuildIdentity + " " + message.Replace('\r', ' ').Replace('\n', ' ') + Environment.NewLine, new UTF8Encoding(false)); }
             catch (IOException) { Console.Error.WriteLine("WARNUNG: Logdatei konnte nicht geschrieben werden."); }
             catch (UnauthorizedAccessException) { Console.Error.WriteLine("WARNUNG: Logdatei konnte nicht geschrieben werden."); }
         }
         private static void Help()
         {
-            Console.WriteLine(@"DlpXRechnung " + BuildVersion + @"
-DeLaPro E-Rechnungskonverter (NET48 / NET11)
+            Console.WriteLine(BuildIdentity + @"
+DeLaPro E-Rechnungskonverter
 
 DlpXRechnung <Transfer-XML> <Rechnungs-XML> [Optionen]
   --help, -h       Hilfe (auch ohne Argumente)
-  --version        Programm- und Bibliotheksversion
-  --licenses       Lizenzinformationen
+  --version        Programmversion, Build-Zielframework und Bibliotheksversion
+  --licenses       Vollständige eingebettete Lizenzinformationen anzeigen
+  --export-licenses [PATH]
+                   Drei Lizenzdateien im aktuellen/angegebenen Verzeichnis erzeugen
+                   (vorhandene Dateien werden nicht überschrieben)
   --debug          Debug-Log (Standard: DlpXRechnung.log, UTF-8)
   --verbose        Erweiterte Konsolenausgabe
   --quiet          Nur Fehler/Hinweise, keine Erfolgsausgabe

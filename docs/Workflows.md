@@ -28,7 +28,7 @@ Die Symbole sind eine Klassifikation in der Dokumentation, keine Statusanzeige. 
 
 | Job-ID | Anzeigename | Runner | Aufgabe | Ergebnis/Artefakt |
 |---|---|---|---|---|
-| `build` (NET48) | `net48 (windows-2022)` | Windows Server 2022 | Computerhof beziehen; NET48 kompilieren; CLI/XML-Tests einschließlich Einzel-EXE-Test | `xml-net48`, `net48-dist` |
+| `build` (NET48) | `net48 (windows-2022)` | Windows Server 2022 | Computerhof beziehen; NET48 kompilieren; CLI/XML-Tests einschließlich Einzel-EXE-Test, Build-Kennung und Lizenzexport | `xml-net48`, `net48-dist` |
 | `build` (NET11) | `net11.0 (ubuntu-24.04)` | Ubuntu 24.04 | NET11 kompilieren und tatsächlich ausführen; dieselben fachlichen Tests unter Linux | `xml-net11.0` |
 | `validate` | `Compare and validate on Windows` | Windows Server 2022 | XML beider Plattformen semantisch vergleichen; mit PS-E-Rechnung, Mustang und KoSIT prüfen | `validation-reports` |
 
@@ -44,7 +44,7 @@ Die Artefakte eines CI-Laufs sind unter dessen **Summary**-Seite erreichbar. Fü
 
 | Artefakt | Inhalt | Bedeutung |
 |---|---|---|
-| 📦 `net48-dist` | `DlpXRechnung.exe`, LICENSE, NOTICE und Fremdlizenzinformationen | Produktive Anwendung für DeLaPro (getesteter CI-Build, noch keine fachliche Produktivfreigabe) |
+| 📦 `net48-dist` | Nur `DlpXRechnung.exe`; vollständige Lizenztexte in der EXE eingebettet | Produktive Anwendung für DeLaPro (getesteter CI-Build, noch keine fachliche Produktivfreigabe). Lizenzanzeige mit `--licenses`, Dateiexport mit `--export-licenses [PATH]`. |
 | 📋 `validation-reports` | `summary.json` sowie Mustang-/KoSIT-Prüfberichte beider Plattformen | Nachweis der Validierung der Testrechnungen; bei Fehlern ggf. unvollständig |
 | 🐧 `xml-net11.0` | Unter Linux erzeugte Testrechnungen (derzeit 11 XMLs) und `manifest.json` | Nachweis der plattformunabhängigen Funktion, Vergleichs- und Validierungseingabe |
 | 🪟 `xml-net48` | Unter Windows erzeugte Testrechnungen (derzeit 11 XMLs) und `manifest.json` | Nachweis der Funktion unter NET48, Vergleichs- und Validierungseingabe |
@@ -91,7 +91,7 @@ flowchart TD
     L -. Nur Zeitplan .-> C
 ```
 
-Der Release-Job übernimmt exakt die bereits getestete NET48-EXE, ohne Neukompilierung. Er erstellt `DlpXRechnung.exe`, `DlpXRechnung-net48.zip` inklusive Lizenzhinweise, `SHA256SUMS.txt` und `ValidationReports.zip`. NET11 wird vorläufig nicht veröffentlicht. Nur dieser Job benötigt `contents: write`.
+Der Release-Job übernimmt exakt die bereits getestete NET48-EXE, ohne Neukompilierung. Er führt `DlpXRechnung.exe --export-licenses release` aus und prüft auf erfolgreichen Exitcode und vollständige, nicht leere Lizenzdateien. Fehler blockieren das Release. Die beiden Build-Jobs prüfen zuvor die Lizenzanzeige und den bytegenauen Export gegen die originalen Build-Dateien. Der Release-Job erstellt `DlpXRechnung.exe`, `DlpXRechnung-net48.zip` inklusive Lizenzhinweise, `SHA256SUMS.txt` und `ValidationReports.zip`. NET11 wird vorläufig nicht veröffentlicht. Nur dieser Job benötigt `contents: write`.
 
 **Vor einem Release-Tag:** erfolgreiche CI für den vorgesehenen Commit, offene Sicherheitsbefunde beurteilen, Lizenzhinweise und fachliche Abnahme gemäß [AGENTS.md](../AGENTS.md) prüfen. Die automatischen Gates ersetzen keine fachliche Freigabe. CodeQL ist aktuell nicht in `needs` des Release-Jobs eingebunden; ein grüner CodeQL-Lauf allein genügt keinesfalls.
 
