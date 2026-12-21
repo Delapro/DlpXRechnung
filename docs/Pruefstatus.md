@@ -1,6 +1,6 @@
 # Prüfstatus des gelieferten Source-Kandidaten
 
-Stand 21.12.2026. **Aktueller Stand: siehe „Reguläre NET48-Verpackung mit ILRepack“ am Ende dieser Datei.** Die vorangehenden Abschnitte dokumentieren historische Zwischenstände.
+Stand 21.12.2026. **Aktueller Stand: siehe „Lokaler Repository-Export und ergänzte Prüfnachweise“ am Ende dieser Datei.** Die vorangehenden Abschnitte dokumentieren historische Zwischenstände.
 
 Durchgeführt: XML-Parsing von csproj, NuGet.Config und Original-Testfixture; JSON- und YAML-Parsing der Konfigurationen; Python-Syntaxprüfung; Test des plattformübergreifenden XML-Vergleichers mit gleichwertigen und absichtlich unterschiedlichen XML-Dokumenten; bytegenauer Vergleich von Transfer.cs, InvoiceBuilder.cs und sample.transfer.xml mit der vorherigen XML-only-Fassung; Kontrolle des AVD-Aufrufs (zwei Positionsargumente, separate EMBDXREC.BAT).
 
@@ -87,3 +87,28 @@ Der neue reguläre Build ist noch nicht auf GitHub gelaufen. Basis ist die rekon
 ## Temporärer Vergleich ZIP und Einzeldatei – 21.12.2026
 
 Der Projektverantwortliche meldet weiterhin eine Downloadblockierung nach der regulären ILRepack-Integration. Der Windows-Schutzverlauf zeigt die EXE im ZIP als Trojaner (Quarantäne fehlgeschlagen); genaue Erkennung und Ursache sind weiterhin ungeklärt. Auf Wunsch zusätzlich direkter Upload derselben getesteten NET48-EXE via `archive: false` außerhalb von Tags. Bestehendes `net48-dist`, Release-Job, Source, Build und Pflichtprüfungen unverändert. SHA256 der EXE in der Build-Summary. Nur Diagnose; keine Umgehung von Sicherheitswarnungen oder Produktivfreigabe. Statische YAML-/Diff-Prüfung, tatsächlicher GitHub-Lauf ausstehend. Grundlage: zuletzt gelieferte ILRepack-Integrationsfassung, Remote-Stand nicht unabhängig geprüft.
+
+## Lokaler Repository-Export und ergänzte Prüfnachweise – 21.12.2026
+
+Bezugsstand: lokaler Branch `main`, HEAD `d467fbabe69dfc386426bf0aab7be051745a3073` (Add temporary direct EXE artifact without ZIP container), Export 21.12.2026 um 16:48 Uhr MEZ. Lokale Referenz `origin/main`: ahead/behind 0/0; kein Fetch, daher kein Beleg für den neuesten Remote-Stand. Einzige im exportierten Git-Status genannte lokale Änderung: untracked `Export-RepositorySnapshot.ps1`. Der gelieferte Arbeitsstand ist die technische Grundlage dieser Dokumentationsänderung.
+
+### CI und Sicherheitsbefunde
+
+- Im bisherigen Chat wurden reguläre CI #11 ([50827653753](https://github.com/Delapro/DlpXRechnung/actions/runs/50827653753)) und CodeQL #11 für `d467fba` als erfolgreich beschrieben, mit fünf CI-Artefakten (`net48-dist`, `xml-net48`, `xml-net11.0`, `validation-reports`, `DlpXRechnung.exe`). Der erneute Abruf der GitHub-Seiten scheiterte; der lokale Export enthält keine Job-Logs, Validatorberichte, CodeQL-Befunde oder Artefaktdateien. Diese frühere Auswertung ist nicht erneut unabhängig bestätigt. Für die reguläre CI bleiben konkrete Einzelassertionen, Validierungsergebnisse und die Zuordnung des EXE-Hashes zur Build-Summary zu prüfen. Der bereits dokumentierte Diagnose-Lauf 50813357103 bleibt ein separater historischer Nachweis.
+- Der Projektverantwortliche hat zwei Screenshots zur lokal heruntergeladenen `DlpXRechnung.exe` bereitgestellt: VirusTotal zeigt am 21.12.2026 **0/68 Erkennungen**, Dateigröße 420,50 KB; die lokale SHA-256-Ausgabe stimmt mit dem dort angezeigten Hash überein: `c7f90b275a32d3b46b514f29969d7781da8defe95b8bd2f9b8e5a1995bf17543`. [VirusTotal-Bericht](https://www.virustotal.com/gui/file/c7f90b275a32d3b46b514f29969d7781da8defe95b8bd2f9b8e5a1995bf17543). Befund anhand der Screenshots, nicht durch eigenen EXE-Scan oder erneuten Abruf des Berichts. Keine lokalen Pfade oder Benutzernamen übernommen.
+- Die zuvor gemeldeten Chrome-/Windows-Defender-Warnungen bleiben historische Sicherheitsbefunde; das positive VirusTotal-Ergebnis bezieht sich ausschließlich auf die Datei mit dem genannten Hash. Die ursprüngliche Erkennung, die Hash-Gleichheit mit dem zuvor blockierten ZIP-Inhalt und der CI-Build-Summary sowie ein erneuter lokaler Defender-Scan sind nicht belegt. Kein Nachweis eines Fehlalarms, keine Aufhebung der Warnungen und keine Produktivfreigabe. Der temporäre direkte EXE-Upload bleibt bis zur gesonderten Entscheidung unverändert.
+
+### Exportwerkzeug
+
+`Export-RepositorySnapshot.ps1` im Repository-Hauptverzeichnis als lokales Entwicklungswerkzeug aufnehmen. Keine Änderung des gelieferten Scripts: Es ist bytegleich mit der zuvor abgestimmten Fassung. Verwendung und Grenzen siehe [Workflows.md](Workflows.md#lokaler-repository-export-für-chat-wechsel). Git-Log mit Betreffzeilen, Status, Diff-Statistiken und Ausschlussliste bleiben bewusst vollständig. Der vollständige Ausgabeort erscheint nur lokal in der Konsole; keine eigens erzeugte absolute Repository-Pfad-Angabe im ZIP.
+
+| Prüfung | Ergebnis |
+|---|---|
+| Praktischer Export auf dem Rechner des Projektverantwortlichen | Erfolgreich nach vorliegendem ZIP; PowerShell 7.6.11, Git 2.56.1.windows.2 |
+| ZIP-Integrität aller Einträge (CRC), eindeutige relative Eintragsnamen | Erfolgreich in der Auswertungsumgebung |
+| Manifest gegen ZIP-Nutzdateien und unkomprimierte Größen | 39/39 passend, 222178 Bytes; 4 Metadateneinträge, 0 ausgeschlossene Git-Kandidaten |
+| Generierte Metadaten | Kein `Local path:`-Feld, keine Treffer auf geprüfte absolute Windows-Benutzer-/Temp-Pfadmuster; kein umfassender Geheimnisscan |
+| Ausschluss-, Fehler- und Konkurrenzfälle; weiterer Lauf unter Windows/Linux | Nicht separat ausgeführt; der vorliegende Export hatte keine ausgeschlossenen Kandidaten |
+| Eigene PowerShell-/C#-Ausführung oder neue CI | Nicht ausgeführt; `pwsh` und `dotnet` fehlen, GitHub-Logs nicht abrufbar |
+
+Keine Änderungen an C#-Source, Transferformat, Build, Tests, Validator-Pins oder CI-/Release-Logik. Nächster Schritt: Exportwerkzeug und Dokumentationsänderungen im lokalen Git prüfen/einchecken, reguläre CI für den neuen Commit kontrollieren. Für die getrennte Sicherheitsdiagnose den EXE-Hash mit der NET48-Build-Summary vergleichen und die ursprüngliche Defender-/Chrome-Erkennung dokumentieren, soweit verfügbar. Fachliche DeLaPro-Abnahme, Lizenz-/NOTICE-Prüfung, Lockfile- und Signierpunkte bleiben offen; kein Release-Tag.

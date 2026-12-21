@@ -142,3 +142,27 @@ Die NET48-EXE im `net48-dist`-Artefakt ist genau das getestete Ergebnis. Die vor
 ### Temporäre Diagnose des Downloadformats
 
 `actions/upload-artifact` v7 unterstützt `archive: false` für einzelne Dateien (der Dateiname ist zugleich der Artefaktname). Die unveränderte, getestete EXE wird zusätzlich direkt hochgeladen, ohne den regulären ZIP-Upload, Release-Download oder die fachlichen Prüfungen zu ändern. Ein Fehlschlag des optionalen Uploads wird in der Summary angezeigt. Nach Abschluss der Untersuchung den zusätzlichen Upload und seine Summary-Einträge wieder entfernen. Siehe [GitHub-Changelog vom 26.02.2026](https://blog.github.com/changelog/2026-02-26-github-actions-now-supports-uploading-and-downloading-non-zipped-artifacts/). Eine abweichende Malware-Erkennung beim Download ist kein Freigabenachweis.
+
+## Lokaler Repository-Export für Chat-Wechsel
+
+[Export-RepositorySnapshot.ps1](../Export-RepositorySnapshot.ps1) ist ein manuell ausgeführtes Entwicklungswerkzeug, kein GitHub-Actions-Workflow und kein Bestandteil der Client-Auslieferung oder Release-Pflichtprüfungen. Voraussetzungen: Git und PowerShell 7.4 oder neuer; kein .NET-Build und kein Netzwerkabruf durch das Script erforderlich.
+
+Im Repository-Hauptverzeichnis ausführen:
+
+```powershell
+pwsh -File ./Export-RepositorySnapshot.ps1
+```
+
+Optional: `-RepositoryRoot` (Standard: Script-Verzeichnis), `-OutputDirectory` (Standard: Downloads unter `$HOME`, außerhalb des Repositorys) und `-MaxFileMiB` (Standard: 25 MiB pro Nutzdatei, zulässig 1–200 MiB). Das ZIP heißt `DlpXRechnung-ProjectContext-<Zeitstempel>.zip`. Die Konsole zeigt den vollständigen lokalen Ausgabepfad und SHA-256 des ZIPs; diese Pfadangabe wird nicht eigens ins Archiv geschrieben.
+
+| ZIP-Inhalt | Bedeutung |
+|---|---|
+| `DlpXRechnung/` | Aktuelle Arbeitsdateien aus Git: tracked und nicht ignorierte untracked Dateien, einschließlich lokaler Änderungen |
+| `_context/README.txt` | Exportbeschreibung, Werkzeugversionen, Anzahl und Größe der Nutzdateien |
+| `_context/DlpXRechnung/git-info.txt` | Lokaler HEAD, Branch, vollständiger Git-Status, getrennte Diff-Statistiken und bis zu 50 Commits (Hash, Autor-Datum, Betreff) |
+| `_context/DlpXRechnung/included-files.json` | Relative Pfade und Größen übernommener Dateien |
+| `_context/DlpXRechnung/excluded-files.json` | Relative Pfade, Ausschlussgründe und ggf. Größen übersprungener Git-Kandidaten |
+
+Keine `.git`-Historie, kein Indexinhalt, keine ignorierten untracked Dateien; zusätzliche Ausschlussmuster unter anderem für `bin/`, `obj/`, Caches, potenzielle Geheimnisdateien und große Dateien. Fehlende Arbeitsdateien und Symlinks/Junctions werden nicht durch andere Inhalte ersetzt. Kein Fetch, Pull, Commit oder Push; Git-Informationen zum Upstream stammen aus lokalen Referenzen. Die Arbeitsdateien werden nicht geändert.
+
+**Datenschutz und Konsistenz:** Es wird kein separates Feld mit dem absoluten Repository-Pfad erzeugt. Datei- und Commit-Inhalte, relative Dateinamen, Branch-Namen sowie Status und Ausschlussliste bleiben bewusst aussagekräftig und sind nicht anonymisiert. Ausschlussmuster sind kein Geheimnis- oder Personendatenscan; vor dem Upload sämtliche Inhalte einschließlich Metadaten auf vertrauliche Daten prüfen. Während des Exports nicht am Repository arbeiten: HEAD-/Status-Vergleich erkennt nicht jede Inhaltsänderung bereits modifizierter Dateien. Das ZIP ist eine Übergabe des Arbeitsstands, kein atomarer Snapshot, Git-Klon oder Backup und enthält keine automatisch abgerufenen CI-Logs.

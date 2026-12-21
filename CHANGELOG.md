@@ -1,6 +1,7 @@
 # Changelog
 
 ## 1.0.2 (CI candidate)
+- Manual PowerShell 7.4+ repository-context export for chat handovers, including working-tree changes, Git status, diff statistics and recent commit subjects. No generated absolute repository-path field in the ZIP; no CI or release integration.
 - NET48 packaging now uses pinned ILRepack 2.0.48 after normal assembly compilation. Removed the custom embedded-DLL resolver and temporary diagnostic workflow. Validate metadata and run all smoke tests against the merged executable before distribution. NET11 and invoice mapping unchanged.
 - Build identity includes the actual target framework in help, version, console output and logs.
 - Embedded license display and byte-exact `--export-licenses [PATH]`; refuse to overwrite existing files. CI distributes only the NET48 executable; release recovers license files from that same tested executable for the ZIP. Both target frameworks test license export and build identity.

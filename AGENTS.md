@@ -125,6 +125,7 @@ Regelwerk bedeutet derzeit lokale Plausibilitäts-/Pflichtfeldprüfung plus prof
 | `build/Write-JobSummary.ps1` | Markdown-Job-Zusammenfassung und dynamische Artefaktbäume |
 | `.github/workflows/ci.yml` | Build, Tests, Vergleich, Validierung, Kompatibilitätslauf, Release |
 | `.github/workflows/codeql.yml` / `.github/dependabot.yml` | Sicherheitsanalyse / Updates |
+| `Export-RepositorySnapshot.ps1` | Manueller lokaler Export des Arbeitsstands für Chat-Wechsel (PowerShell 7.4+, kein CI-/Release-Schritt) |
 | `docs/TransferFormat.md` / `docs/Pruefstatus.md` | Schnittstellenreferenz / laufender Prüfstatus |
 
 Die Generatorgrenze erlaubt einen späteren Balsoft-Adapter. Der derzeitige fachliche Mapper ist Computerhof-spezifisch; kein vollständig neutrales Rechnungsdatenmodell behaupten. Keine unnötige Abstraktion oder Migration ohne konkreten Bedarf.

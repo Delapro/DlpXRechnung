@@ -16,6 +16,8 @@ Stand 1.0.2: CI-Kandidat. Der bisherige CI-Referenzlauf 50791306201 wurde vom Pr
 | [Prüfstatus](docs/Pruefstatus.md) | Aktueller Stand der technischen Abnahme |
 | [Transferformat](docs/TransferFormat.md) | Technischer Vertrag für die Eingabe-XML |
 
+Für einen Chat-Wechsel kann der aktuelle lokale Arbeitsstand einschließlich nicht eingecheckter Änderungen mit `pwsh -File ./Export-RepositorySnapshot.ps1` exportiert werden (PowerShell 7.4+ und Git). Das ZIP vor Weitergabe auf vertrauliche Inhalte prüfen. Details: [Lokaler Repository-Export](docs/Workflows.md#lokaler-repository-export-für-chat-wechsel).
+
 ## Verwendung
 
 ```bat
