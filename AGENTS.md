@@ -1,0 +1,185 @@
+# AGENTS.md – DlpXRechnung
+
+## 1. Zweck und Geltungsbereich
+
+Diese Datei ist die dauerhafte Arbeits- und Übergabegrundlage für Entwickler und KI-Assistenten im gesamten Repository [Delapro/DlpXRechnung](https://github.com/Delapro/DlpXRechnung). Sie hält die mit dem Projektverantwortlichen getroffenen Entscheidungen fest, damit die Weiterentwicklung unabhängig von einem früheren Chat möglich ist.
+
+**Vor jeder Änderung diese Datei, den aktuellen Source, `README.md`, `docs/TransferFormat.md`, `docs/Pruefstatus.md` und bei Bedarf `CHANGELOG.md` lesen.** Den aktuellen Branch und die letzten Änderungen sowie die zugehörigen CI-Ergebnisse prüfen, soweit verfügbar. Diese Datei ist kein Ersatz für den tatsächlichen Source und keine Bestätigung bestandener Tests. Bei Widersprüchen zwischen Dokumentation und Source die Abweichung benennen; fachliche Vorgaben nicht stillschweigend ändern.
+
+- Projektsprache für Abstimmung, Dokumentation und Anwenderhinweise: grundsätzlich Deutsch; technische Bezeichnungen und etablierte Codekonventionen beibehalten.
+- Dauerhafte Entscheidungen stehen in dieser Datei. Den laufenden Build-/Test-/Integrationsstatus in `docs/Pruefstatus.md` pflegen; bei geänderten Vorgaben auch diese Datei aktualisieren.
+- Keine persönlichen Anmeldedaten, Zugangstoken oder echte Rechnungsdaten in die Dokumentation übernehmen.
+
+## 2. Projektziel und verbindliche Architektur
+
+DlpXRechnung ist ein eigenständiger, quelloffener C#-CLI-Konverter. Er liest eine von der DeLaPro-Auftragsverwaltung (xHarbour) erzeugte Transfer-XML und erzeugt daraus eine Rechnungs-XML in UN/CEFACT CII für ZUGFeRD/Factur-X oder XRechnung. Er soll auch unabhängig von DeLaPro für das dokumentierte Transferformat nutzbar sein.
+
+**Die Zuständigkeit der EXE endet mit der Erzeugung der Rechnungs-XML. Keine PDF-Verarbeitung in diesem Repository.** Insbesondere keine PDF-Erzeugung, PDF/A-Konvertierung, XML-Einbettung, PDF-Extraktion, Syncfusion-Abhängigkeit, Computerhof-PDF-Komponente oder OK-Marker-Erzeugung. Keine GUI, kein Dienst, kein Netzwerkversand.
+
+```text
+DeLaPro / AVX_MAIN.PRG (AVX_GetInvoiceData, AVX_WriteTransferFile)
+    -> Beleg.transfer.xml
+    -> DlpXRechnung.exe (CII-XML-Generator)
+    -> Beleg.xml
+       XRechnung: direkte XML-Ausgabe / Export / E-Mail durch DeLaPro
+       ZUGFeRD:  DeLaPro-Druck-PDF + XML
+                 -> EMBDXREC.BAT -> EMBDXREC.PS1 -> Syncfusion -> Hybrid-PDF
+```
+
+PDF-Erstellung, Einbettung, Archivierung, Druck, Mail-/Dateiexport und deren Fehlerbehandlung bleiben bei DeLaPro. Die vorhandenen BAT-/PS1-Dateien waren als Schnittstellenreferenz gedacht, nicht als Auftrag, die PDF-Verarbeitung in C# nachzubauen. Der frühere Projektentwurf mit `/embed`, `/extract` und PDF-Brücke wurde ausdrücklich verworfen.
+
+## 3. Technische Festlegungen
+
+| Bereich | Vorgabe |
+|---|---|
+| Sprache | C#, gemeinsame Sourcebasis; derzeit C# 7.3 in der Projektdatei |
+| Produktivziel | `net48` (.NET Framework 4.8), Windows, AnyCPU |
+| Modernes Testziel | `net11.0`, Linux, normaler framework-dependent Build |
+| NET10 | Bewusst nicht zusätzlich vorgesehen |
+| Client-Auslieferung | Eine `DlpXRechnung.exe` für NET48, keine separaten Laufzeit-DLLs oder zusätzlichen Installationen, sofern .NET Framework 4.8/4.8.1 bereits vorhanden ist |
+| NET48-Abhängigkeiten | Managed Assemblies als Ressourcen einbetten, Resolver vor Bibliotheksnutzung initialisieren; tatsächliche Ein-Datei-Lauffähigkeit testen |
+| NET11 | Gleiche fachliche Implementierung, reguläre Assembly-Auflösung; Codepage-Provider für ältere XML-Encoding-Deklarationen registrieren |
+| Primäre Bibliothek | Computerhof/ZUGFeRD-csharp-maintained (nur XML-Komponente) |
+| Lizenz des Projekts | Apache-2.0 |
+| Laufzeit ohne Zusatzwerkzeuge | Kein PowerShell, Java, Python, KoSIT, Mustang oder Syncfusion für den XML-Konverter erforderlich |
+
+Der ältere Stapel-Generator ist nicht mehr die bevorzugte Grundlage; der frühere private C#-Entwurf des Projektverantwortlichen wurde verworfen. Computerhof wurde wegen der hohen API-Kompatibilität, Fehlerkorrekturen und laufenden Wartung gewählt. Ein späterer Balsoft-Wechsel ist möglich, aber derzeit nicht beauftragt. Keine zweite Generatorbibliothek vorsorglich integrieren. NET11 dient zunächst der Linux-Kompatibilität und Zukunftssicherheit, nicht als Ersatz für das NET48-Client-Release.
+
+## 4. Öffentlicher CLI-Vertrag
+
+```text
+DlpXRechnung.exe "Beleg.transfer.xml" "Beleg.xml"
+dotnet DlpXRechnung.dll /tmp/beleg.transfer.xml /tmp/beleg.xml
+```
+
+Die zwei Positionsargumente sind die bestehende DeLaPro-Anbindung. Keine Änderung der Aufrufsyntax ohne Abstimmung. Format, Profil, Version und Regelwerk kommen ausschließlich aus der Transfer-XML; keine konkurrierenden CLI-Optionen hierfür.
+
+| Option | Verhalten |
+|---|---|
+| Keine Argumente | Hilfe, Exitcode 0 |
+| `--help`, `-h` | Hilfe, Exitcode 0 |
+| `--version` | Programm- und Bibliotheksversion |
+| `--licenses` | Lizenztexte und Fremdhinweise |
+| `--debug` | Technische Protokollierung, standardmäßig `DlpXRechnung.log` |
+| `--verbose` | Erweiterte Konsolenausgabe |
+| `--quiet` | Keine Erfolgsausgabe; nicht mit debug/verbose kombinieren |
+| `--log-file PATH` | Optionale eigenständige UTF-8-Logdatei |
+| `--` | Ende der Optionen |
+
+Nur übliche Bindestrichoptionen. **Kein `/?`, `/xml`, `/DEBUG` oder sonstiger Slash-Alias** in der EXE. Absolute Linux-Pfade dürfen nicht als Optionen fehlinterpretiert werden. Der separate `/DEBUG`-Schalter der DeLaPro-BAT bleibt davon unberührt.
+
+Exitcodes gemäß aktuellem `Cli.cs`: 0 = Erfolg; 2 = Kommandozeilenfehler; 3 = Daten-, XML- oder ExportSettings-Fehler; 4 = Datei-/I/O-Fehler; 5 = sonstiger Generatorfehler. Keine Änderung dieser Zuordnung ohne Prüfung der Aufrufer und Tests. Die ältere Idee eines allgemeinen Exitcodes 1 ist nicht Bestandteil des aktuellen Vertrags. DeLaPro prüft das Ergebnis von `SwapRunEXE()` und das Vorhandensein/die Größe der XML; die genaue Auswertung der numerischen Exitcodes ist bei Änderungen am xHarbour-Aufrufer zu verifizieren. Textausgaben sind keine maschinenlesbare Rückantwort an DeLaPro.
+
+## 5. Zeichensätze, Logging und Datensicherheit
+
+- Source, neue Dokumentation, stdout/stderr, Rechnungs-XML und eigenständiges Log: UTF-8. Log ohne BOM. Eingabe-XML nach tatsächlicher XML-Encoding-Deklaration lesen (mindestens Windows-1252 und UTF-8). Windows-1252 ist Altkompatibilität, kein Zielzeichensatz für neue Dateien.
+- `PrnDrv.LOG` / `PRNDRV.LOG` niemals durch den Konverter verändern. Diese Datei gehört DeLaPro bzw. den externen Skripten. Ohne `--debug` oder `--log-file` kein neues Log anlegen. Fehler nach stderr, technischer Status ins optionale Log; keine vollständigen Rechnungen, Patienten-, Kunden-, Bankdaten, Zugangsdaten oder unbereinigte sensible Ausnahmeinhalte loggen.
+- DTD und externe Entitäten unterbinden. Eingabe, Ausgabe und Log dürfen nicht dieselbe Datei sein. XML zunächst temporär im Zielverzeichnis erzeugen und prüfen; vorhandene Zieldatei bei Fehler nicht zerstören. Keine scheinbar erfolgreichen leeren/teilweisen Ausgabedateien.
+- Ausschließlich synthetische Testdaten im öffentlichen Repository und in CI-Artefakten. Freitexte können personenbezogene Informationen enthalten, auch wenn `Patient` nicht separat exportiert wird.
+
+## 6. Schnittstelle zu DeLaPro / AVX_MAIN
+
+Vertrag: `DelaproInvoiceTransfer version="1.0"`, siehe `docs/TransferFormat.md` und `Tests/sample.transfer.xml`. Maßgebliche xHarbour-Referenz ist der tatsächliche aktuelle DeLaPro-Source, nicht eine allgemeine ZUGFeRD-Beispielrechnung. Ursprüngliche Bezugsbasis: Dezember-Branch vom 20.12.2026 und darauf integrierter E-Rechnungs-Patch. Der proprietäre Source gehört nicht in dieses öffentliche Repository.
+
+Abschnitte: `ExportSettings`, `Head`, `Seller`, `Buyer`, `Payment`, `Totals`, `Taxes`, `Lines`, `Patient`, `Meta`. Datumswerte `yyyy-MM-dd`, Dezimalzahlen mit Punkt, kulturunabhängig verarbeiten. `ERFormat`, `ERProfil`, `ERVersion`, `ERRegel` sind vorhandene Kundeneinstellungen in DeLaPro. Die Version ist dort eine freie Texteingabe. Keine Änderung an Kundendatenbank, PRG oder Schnittstelle allein wegen eines internen Bibliothekswechsels.
+
+### Unterstützte ExportSettings im Source-Kandidaten 1.0.2
+
+| Format | Profil | Version | Regelwerk |
+|---|---|---|---|
+| ZUGFERD | AUTO (= EN16931), EN16931, EXTENDED | AUTO (= 2.3), 2.0, 2.3 | AUTO (= EN16931), EN16931 |
+| ZUGFERD | XRECHNUNG | AUTO (= 2.3), 2.3 | AUTO (= XRECHNUNG), XRECHNUNG, EN16931 |
+| XRECHNUNG | AUTO (= XRECHNUNG), XRECHNUNG | AUTO (= 3.0), 3.0 | AUTO (= XRECHNUNG), XRECHNUNG, EN16931 |
+
+Zuordnung Computerhof: EN16931 = `Profile.Comfort`, EXTENDED = `Profile.Extended`, XRECHNUNG = `Profile.XRechnung`. Writer-Versionen `Version20`/`Version23`. XRechnung wird als CII erzeugt, nicht als UBL. ZUGFeRD 1.0 bewusst ausgeschlossen. Keine garantierte exakte Unterversion (etwa 2.3.3 oder 3.0.2), keine 2.4+ oder PEPPOL-Unterstützung behaupten, solange nicht tatsächlich implementiert und nachgewiesen. Nicht unterstützte Optionen verständlich ablehnen, niemals still auf eine andere Version ausweichen. AUTO nur auf bewusst freigegebene Standards abbilden.
+
+Regelwerk bedeutet derzeit lokale Plausibilitäts-/Pflichtfeldprüfung plus profilbezogene Writer-Ausgabe, **nicht** vollständige XSD-/Schematron-Konformität zur Laufzeit. XRechnung-Pflichtfelder auch bei gewähltem EN16931-Regelwerk nicht reduzieren. Versionsfamilie, konkrete Release-Version, XML-Profil und verwendetes Validator-Regelwerk sind getrennte Sachverhalte. Bei Erweiterungen zuerst tatsächliche Writer-API, Standards und offizielle Tests prüfen.
+
+### Fachliche Grundsätze
+
+- DeLaPro ist maßgeblich für die gedruckten Rechnungsbeträge. Die EXE darf Preise, Steuer, Skonto oder Endbeträge nicht eigenmächtig korrigieren oder künstliche Ausgleichspositionen erfinden. Positions-, Steuer- und Kopfwerte prüfen; erzeugte XML erneut lesen und wesentliche Beträge/Belegart/Profil/Positionen vergleichen.
+- BEL-/BEB-Positionen, Preisarten, Textzeilen, Material-/Leistungsanteile und Steuerlogik nach tatsächlicher AVX-/AVD-Implementierung abbilden. Interne Auftragsnummer nicht als Käuferbestellnummer erfinden. `Patient`/`Meta` nicht als zusätzliche Rechnungsdaten übernehmen.
+- Fehlende Pflichtdaten oder nicht eindeutig bestimmbare fachliche Sachverhalte mit verständlichem Fehler melden, statt Platzhalter, Referenzen, Steuerkategorien, Bankdaten oder Bemessungsgrundlagen zu erfinden.
+- Optionale Schnittstellenerweiterungen rückwärtskompatibel dokumentieren, testen und zwischen beiden Projekten abstimmen. Aktuell vorbereitete, aber nicht generell von AVX gelieferte Felder: `Head.OriginalInvoiceNo/OriginalInvoiceDate/BuyerOrderNo/BuyerOrderDate`, `Buyer.VatId`, `Payment.SkontoBasisLeis/SkontoBasisMat`, `Taxes.TaxCategory/TaxExemptionReason`, `Line.UnitCode`.
+
+## 7. Source- und Build-Struktur
+
+| Datei/Verzeichnis | Zuständigkeit |
+|---|---|
+| `src/Program.cs` | Einstieg, Encoding, NET48-Assembly-Resolver, Lizenzressourcen |
+| `src/Cli.cs` | Argumente, Exitcodes, Dateiverarbeitung, UTF-8-Log |
+| `src/Transfer.cs` | Sicherer XML-Parser, ExportSettings, Werte und Eingabeprüfung |
+| `src/InvoiceBuilder.cs` | Fachliche AVX-zu-Computerhof-Zuordnung |
+| `src/ComputerhofGenerator.cs` | `IInvoiceGenerator`, aktive Implementierung, CII-Ausgabe und Kontroll-Lesen |
+| `src/DlpXRechnung.csproj` | Multi-Targeting, Referenzen, DLL-/Lizenzeinbettung |
+| `Build.ps1` / `build/Prepare-Vendor.ps1` | Build, Bezug des festgelegten Upstream-Commits, Lizenzsammlung, Tests |
+| `build/Computerhof.version` | Maßgeblicher Computerhof-Commit |
+| `build/Validators.json` | PS-E-Rechnung-Commit und Validator-Tags |
+| `Tests/` | Synthetische Fixture, CLI-/XML-Tests, Plattformvergleich und Validierung |
+| `.github/workflows/ci.yml` | Build, Tests, Vergleich, Validierung, Kompatibilitätslauf, Release |
+| `.github/workflows/codeql.yml` / `.github/dependabot.yml` | Sicherheitsanalyse / Updates |
+| `docs/TransferFormat.md` / `docs/Pruefstatus.md` | Schnittstellenreferenz / laufender Prüfstatus |
+
+Die Generatorgrenze erlaubt einen späteren Balsoft-Adapter. Der derzeitige fachliche Mapper ist Computerhof-spezifisch; kein vollständig neutrales Rechnungsdatenmodell behaupten. Keine unnötige Abstraktion oder Migration ohne konkreten Bedarf.
+
+### Bibliotheken und Lizenz
+
+- Computerhof: https://github.com/Computerhof/ZUGFeRD-csharp-maintained (18.3.0, Baseline-Commit `e5da05634d3028c0626c4dd6208d81c5c5d36094`). Bezug aus Source beim Build; kein GitHub-Packages-Token erforderlich. Upstream-Projektdatei lokal für den XML-Build vorbereiten, nicht den gesamten Fremdsource einchecken. NET11 verwendet derzeit die NET8-Upstream-Assembly.
+- Historische Basis: https://github.com/stephanstapel/ZUGFeRD-csharp; nicht als zusätzliche Abhängigkeit verwenden.
+- Mögliche spätere Alternative: https://github.com/balsoft-gmbh/Balsoft.Hive.EInvoice. Computerhof und Balsoft waren bei der bisherigen Untersuchung Apache-2.0-lizenziert. Bei einem Wechsel den tatsächlich verwendeten Stand, Zielframeworks, API, Transitivlizenzen und Standard-/Versionsunterstützung neu überprüfen. Keine stillschweigende Migration.
+- `LICENSE`, `NOTICE`, `THIRD-PARTY-NOTICES.txt` und fremde Lizenz-/NOTICE-Texte bei Distribution erhalten. Änderungen an Fremddateien kennzeichnen. Standardunterlagen und Beispiele können abweichende Rechte haben; nicht ungeprüft veröffentlichen. Keine Syncfusion-Distribution über dieses Projekt. Copyright-Inhaber im NOTICE vor endgültiger Freigabe bestätigen.
+- Pins zentral pflegen; keine unkontrollierten `main`-Abhängigkeiten. Aktualisierungen bewusst testen, keine erfundenen Commit-Hashes, Versions- oder Lizenzangaben. Nach erstem erfolgreichem Restore NuGet-Lockfile und transitive Abhängigkeiten prüfen.
+
+## 8. CI, Validierung und Releases
+
+Entwicklung: Git, .NET SDK 11, PowerShell 7, Python 3 (Standardbibliothek für Tests); NET48-Build unter Windows mit Developer Pack. Diese Werkzeuge sind keine Client-Voraussetzungen außer dem bereits vorhandenen NET48-Laufzeitframework.
+
+```powershell
+pwsh -File ./Build.ps1 -Framework net48
+pwsh -File ./Build.ps1 -Framework net11.0
+```
+
+- Windows Server 2022: NET48-Build; CLI- und XML-Tests; Einzel-EXE-Test in leerem Verzeichnis ohne zusätzliche DLLs/Config. Linux (Ubuntu 24.04): NET11-Build **und tatsächliche Ausführung** derselben fachlichen Tests; nicht nur Kompilierbarkeit.
+- `Tests/smoke_test.py`: positive und negative Tests, u.a. Hilfe, Optionen, UTF-8/CP1252, absolute Pfade, Profile, Belegarten, Steuer, Skonto, Rundung, ungültige Daten/XML, nicht unterstützte Versionen, Exitcodes und Erhaltung des Ziels bei Fehler. Tests bei funktionalen Änderungen ergänzen. Keine Tests überspringen, um ein Release grün zu bekommen.
+- XML-Ergebnisse beider Plattformen als Artefakte an Windows weiterreichen und mit `Tests/compare_results.py` semantisch vergleichen. Abweichungen fachlich untersuchen; bloßes Formatieren ist kein Fehler.
+- Offizielle XML-Validierung durch das separate Repository [Delapro/PS-E-Rechnung](https://github.com/Delapro/PS-E-Rechnung) wiederverwenden. Vorläufig **nur Windows** für diesen Validierungsjob; keine Linux-Portierung von PS-E-Rechnung als Voraussetzung. Java 21, Mustang für ZUGFeRD-XML, KoSIT für XRechnung-XML. `Tests/Validate.ps1` nutzt explizit den erwarteten Validator und wertet `IsValid` aus. Kein PDF-Validator in diesem Projekt. Fehlende/unvollständige Prüfergebnisse müssen als Fehler gelten.
+- Baseline-Pins in `build/Validators.json`: PS-E-Rechnung `8ae17adbcd5205d53d0dbc5c6233ba5282de4855`; Mustang `core-2.27.0`; KoSIT `v1.6.3`; Konfiguration `v2026-08-31`. Aktuelle Datei ist maßgeblich, nicht diese historischen Werte. Passendes Regelwerk je erzeugter Versionsfamilie überprüfen.
+- CI für Änderungen und Pull Requests; wöchentlicher zusätzlicher Kompatibilitätstest mit aktuellen Validator-Releases, ohne Veröffentlichung. Regulärer Build/Release verwendet die festgelegten Versionen. CI-/Release-Actions auf verifizierten Commit-SHAs halten, Dependabot und separaten CodeQL-Scan pflegen. Nicht behaupten, dass CodeQL bereits verpflichtendes Release-Gate ist (in der Baseline nicht der Fall).
+- Release nur bei bewusst gesetztem Versions-Tag `vMAJOR.MINOR.PATCH` und erfolgreichen Build-/Test-/Validierungsjobs. Die bereits getestete NET48-EXE veröffentlichen, nicht erneut bauen. Artefakte: `DlpXRechnung.exe`, `DlpXRechnung-net48.zip` inklusive Lizenzhinweise, `SHA256SUMS.txt`, `ValidationReports.zip`. NET11 vorerst kein Produktiv-Release. Vor erstem Release zusätzlich fachliche Abnahme mit DeLaPro und Prüfung der Lizenzhinweise.
+- Minimale Workflow-Berechtigungen; `contents: write` nur für den Release-Job. Keine secrets oder unnötigen Berechtigungen für reguläre Builds. Fehlgeschlagene Checks nicht durch `continue-on-error` oder gelockerte fachliche Assertions kaschieren.
+
+## 9. Bekannte offene Fachthemen / Integrationsgrenzen
+
+Diese Punkte sind keine automatisch beauftragten Änderungen. Bei Bearbeitung zuerst aktuellen AVX-/AVD-Source und vorhandene Daten prüfen.
+
+1. Verkäuferstammdaten in AVX enthalten noch Platzhalter; echte Laborstammdaten und Bank-/Kontaktinformationen korrekt anbinden. Rechnungsdatum (`Auftrag->Datum`) und Lieferdatum (`LieferTerm`) fachlich bestätigen.
+2. Kopfsteuer gemäß AVD-Auftragssteuersatz; gemischte Positionssteuersätze nicht ungeprüft abbilden. Einheit C62 ist eine bisherige Annahme. Rundung, Preisarten, Textzeilen und Vorzeichen gegen Druckbelege testen.
+3. Unterschiedliches Material-/Leistungsskonto: Skontobasen fehlen in der aktuellen AVX-Ausgabe. Nicht aus `PriceType` ableiten. Optionale Bruttobasen sind vorbereitet; tatsächliche Berechnung abgleichen.
+4. Gutschriften/Storno (381/384): Ursprungsrechnungsreferenz fehlt bisher in AVX. Die aktuelle konservative Pflicht auch für 381 und deren fachliche Ausnahmen prüfen. Vorzeichen nicht automatisch umkehren.
+5. 0 % Umsatzsteuer ist nicht automatisch eine bestimmte Steuerkategorie. Aktuell S/Z/E, bei E expliziter Befreiungsgrund. Reverse Charge und andere Kategorien nicht ohne Nachweis hinzufügen. Lastschrift, Gläubiger-ID, Mandat, Vorauszahlungen und sonstige Zahlungsabzüge sind nicht vollständig abgedeckt; SEPA-Überweisung (58) ist derzeitige Annahme.
+6. XRechnung: Käuferreferenz BT-10, elektronische Adressen, Verkäuferkontakt, Geschäftsprozesskennung. Leitweg-ID-Pflicht aus DeLaPro nicht mit einer pauschalen Pflicht für alle Rechnungen verwechseln; Mehrfach-E-Mail-Adressen fachlich klären.
+7. Mehrere gemeinsam gedruckte Teilaufträge: AVX erfasst derzeit nur einen Teilauftrag; vorhandener DeLaPro-Patch lehnt diese Konstellation im E-Rechnungsmodus ab. Keine unvollständige XML erzeugen. Separate XML-Archivierung und Zusatzexporte sind DeLaPro-Themen.
+8. `EMBDXREC.PS1` setzt fest `ZugferdVersion::FacturX`; die gewählte Standardversion wird nicht übergeben. XML-Writer-Unterstützung ist deshalb keine Garantie für das fertige Hybrid-PDF. Syncfusion-Metadaten, Profil, Dateiname und PDF/A-Konformität separat in DeLaPro prüfen. Keine Lösung durch Übernahme der PDF-Funktion in diese EXE.
+
+## 10. Arbeitsregeln für künftige Änderungen
+
+Kleine, gezielte Änderungen im Stil des bestehenden Codes. Erst vergleichbare Implementierungen lesen und wiederverwenden; keine unnötigen Refactorings, Formatierungsänderungen, neuen Abhängigkeiten oder fachlichen Annahmen. Bestehende Verträge und Fehlerbehandlung respektieren. Bei neuen Standards Bibliotheks-API und Spezifikation für den konkreten Stand prüfen. Testfälle aus dem gemeldeten Fehler ableiten; Korrektur nicht durch Abschwächen der Tests erzwingen.
+
+Falls ausdrücklich auch DeLaPro/xHarbour bearbeitet werden soll, gelten zusätzlich die mitgelieferten DeLaPro-Programmierstilvorgaben (ursprünglich `_DLPSource-PROMPT-Programmierstil(20261220-073045).md`): aktueller Source vor historischer Dokumentation; bei Sonderlogik zusätzlich `PROT.DOC` konsultieren, sofern vorhanden; GEN/FORM/MRK/SEEK-Framework verwenden; vor `GEN_Open()` mit `GEN_IsOpen()` prüfen und Öffnungserfolg kontrollieren; nur selbst geöffnete Dateien schließen; DB-Zugriffe aliasiert; Dialoge über `FORM_Requester()` usw.; STATIC und Modulgrenzen respektieren; keine globalen Umgehungen; reguläres Funktionsende mit RETURN bevorzugen; minimal-invasive, stilechte Patches ohne vorsorgliche Modernisierung. Fehlende Feldnamen/INI-Bedeutung zuerst im tatsächlichen Source recherchieren, erst bei verbleibender fachlicher Unklarheit gezielt nachfragen.
+
+Nach jeder relevanten Änderung:
+
+1. Betroffene Schnittstellen, Tests und Dokumentation synchron halten.
+2. Verfügbare Tests tatsächlich ausführen; ausgeführte, bestandene, fehlgeschlagene und nicht ausführbare Tests klar unterscheiden. CI-Log/Commit/Version festhalten, falls verfügbar.
+3. `docs/Pruefstatus.md` mit Datum, Bezugs-Commit, Ergebnissen, offenen Problemen und dem nächsten konkreten Schritt aktualisieren; `CHANGELOG.md` bei funktionalen Änderungen ergänzen. Diese Datei nur bei dauerhaften Entscheidungen oder wesentlichen Projektgrenzen ändern.
+4. Im Übergabebericht geänderte Dateien, Gründe, Einschränkungen und nicht verifizierte Annahmen nennen. Keine produktive Freigabe aus einem syntaktisch gültigen Workflow oder einem einzelnen grünen Smoke-Test ableiten.
+
+## 11. Übergabestand (21.12.2026)
+
+- Maßgebliche gelieferte Basis: `DlpXRechnung_GitHub_Ready_1.0.2.zip` (Source-Kandidat, ersetzt NET48-XML-only-Entwurf und älteren PDF-Entwurf). Der Projektverantwortliche hat den ersten Push nach GitHub als erfolgreich gemeldet. Der tatsächliche Remote-Commit, Status der laufenden Actions und eine etwaige spätere Änderung wurden beim Erstellen dieser Datei **nicht** unabhängig verifiziert.
+- In der bisherigen Erstellungsumgebung geprüft: ZIP-Integrität, Parsing der Projekt-/XML-/JSON-/YAML-Dateien, Python-Syntax, Test des XML-Vergleichers sowie bytegenauer Abgleich der fachlichen AVX-Zuordnung mit der vorherigen XML-only-Fassung. Diese Prüfungen sind keine C#-Build- oder Konformitätsnachweise.
+- Zuletzt nicht nachgewiesen: tatsächliche NET48-/NET11-Kompilierung, Restore, PowerShell-Ausführung, Einzel-EXE-Laufzeit, Linux-Laufzeit, Mustang/KoSIT-Ergebnisse, CodeQL-Ergebnisse, fachliche Produktivabnahme und erstes Release. Vorliegende aktuelle CI-Ergebnisse können diesen historischen Stand überholen. Keine fertig kompilierte EXE im ursprünglichen Source-ZIP.
+- Nächster sinnvoller Schritt: aktuellen Repository-Stand und ersten Actions-Lauf ansehen; konkrete Fehler anhand der Logs minimal korrigieren, beide Plattformen und Validatoren erneut prüfen. Keine neuen Funktionen vor Stabilisierung des vorhandenen Konverters nötig. Danach tatsächliche DeLaPro-Rechnungsfälle und die separat erzeugten Hybrid-PDFs fachlich abnehmen; Lizenz-/NOTICE- und Lockfile-Punkte klären; erst dann Release-Tag/Freigabe.
+- Weiterführende private Referenzen, nur wenn für DeLaPro-Änderungen nötig: `_DLPSource(20261220-073046).ZIP`, `_DLPSource-FORMREP(9).zip`, `DeLaPro_XRechnung_ZUGFeRD_Patch(1).zip`, `DeLaPro_ERechnung_Aenderungen.zip`, `DeLaPro_ERechnung_Source_20261220.zip` und `README_Integration.txt`. Bei späteren Arbeiten aktuelle Dateien vom Projektverantwortlichen beziehen, falls sie nicht verfügbar sind. Der frühere Chat ist keine notwendige Voraussetzung.
+
+**Bei einem neuen Chat:** Diese Datei und den aktuellen Repository-Stand als Arbeitsgrundlage verwenden. Zunächst den neuesten tatsächlichen Prüfstatus ermitteln; die hier dokumentierten Architekturgrenzen und Benutzervorgaben respektieren. Keine bereits entschiedenen Grundlagen erneut zur Diskussion stellen, sofern neue technische Erkenntnisse keine Änderung erfordern.
