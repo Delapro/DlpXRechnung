@@ -21,3 +21,19 @@ jobs:
           languages: csharp
           build-mode: none
       - uses: github/codeql-action/analyze@v4
+      - name: Security summary
+        continue-on-error: true # Display only; CodeQL errors still fail the job.
+        if: always()
+        shell: pwsh
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          @(
+            "## 🛡️ CodeQL – $env:JOB_STATUS"
+            ''
+            'C#-Sicherheitsanalyse, kein Build-/Laufzeittest und kein technisch verknüpftes Release-Gate. Ein erfolgreicher Lauf bedeutet nicht automatisch, dass keine Sicherheitsbefunde vorliegen.'
+            ''
+            "[Sicherheitsbefunde ansehen]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/security)"
+            ''
+            "[📚 Workflow-Übersicht]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/$env:GITHUB_SHA/docs/Workflows.md)"
+          ) >> $env:GITHUB_STEP_SUMMARY

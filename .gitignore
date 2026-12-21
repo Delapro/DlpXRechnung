@@ -9,4 +9,3 @@ build/VendorCommit.txt
 PrnDrv.LOG
 TestResults/
 *.log
-__pycache__/

@@ -1,6 +1,6 @@
 # ⚙️ GitHub Actions – Workflow-Übersicht
 
-Stand der Konfiguration: 21.12.2026, `main`, Commit `3e02b44` (öffentliche Workflow-Dateien und Actions-Übersicht geprüft). Diese Seite erklärt die Aufgaben und Abhängigkeiten, nicht den jeweils aktuellen Erfolg eines Laufs. Aktuelle Ergebnisse: [GitHub Actions](https://github.com/Delapro/DlpXRechnung/actions) und [Prüfstatus](Pruefstatus.md).
+Stand der Konfiguration: 21.12.2026, Vorbereitung der PowerShell-Testmigration und Job-Zusammenfassungen auf Grundlage der zuletzt gelieferten Projektdateien. Diese Seite erklärt die Aufgaben und Abhängigkeiten, nicht den jeweils aktuellen Erfolg eines Laufs. Aktuelle Ergebnisse: [GitHub Actions](https://github.com/Delapro/DlpXRechnung/actions) und [Prüfstatus](Pruefstatus.md).
 
 ## 🧭 Schnellübersicht
 
@@ -34,9 +34,45 @@ Die Symbole sind eine Klassifikation in der Dokumentation, keine Statusanzeige. 
 
 `build` ist ein Matrixjob: **beide** Varianten müssen erfolgreich sein. `validate` hängt von der gesamten Matrix ab. Ein Fehlschlag verhindert die nachgelagerte Release-Veröffentlichung.
 
-Relevante Skripte und Konfigurationen: [Build.ps1](../Build.ps1), [Prepare-Vendor.ps1](../build/Prepare-Vendor.ps1), [Computerhof.version](../build/Computerhof.version), [smoke_test.py](../Tests/smoke_test.py), [compare_results.py](../Tests/compare_results.py), [Validate.ps1](../Tests/Validate.ps1), [Validators.json](../build/Validators.json).
+Relevante Skripte und Konfigurationen: [Build.ps1](../Build.ps1), [Prepare-Vendor.ps1](../build/Prepare-Vendor.ps1), [Computerhof.version](../build/Computerhof.version), [SmokeTest.ps1](../Tests/SmokeTest.ps1), [CompareResults.ps1](../Tests/CompareResults.ps1), [TestCompareResults.ps1](../Tests/TestCompareResults.ps1), [Validate.ps1](../Tests/Validate.ps1), [Validators.json](../build/Validators.json).
 
-Die offiziellen XML-Validatoren laufen ausschließlich unter Windows, prüfen aber auch die unter Linux erzeugten Dateien. Die EXE selbst benötigt keine Validatoren, Java, Python oder PowerShell. PDF-Verarbeitung und PDF/A-Prüfung gehören nicht zu diesem Repository.
+Die offiziellen XML-Validatoren laufen ausschließlich unter Windows, prüfen aber auch die unter Linux erzeugten Dateien. Die EXE selbst benötigt keine Validatoren, Java oder PowerShell. PDF-Verarbeitung und PDF/A-Prüfung gehören nicht zu diesem Repository.
+
+## Artefakte
+
+Die Artefakte eines CI-Laufs sind unter dessen **Summary**-Seite erreichbar. Für DeLaPro braucht man für einen praktischen Test nur `net48-dist`. Ein Release ist davon getrennt und wird weiterhin erst bei einem gültigen Tag erstellt.
+
+| Artefakt | Inhalt | Bedeutung |
+|---|---|---|
+| 📦 `net48-dist` | `DlpXRechnung.exe`, LICENSE, NOTICE und Fremdlizenzinformationen | Produktive Anwendung für DeLaPro (getesteter CI-Build, noch keine fachliche Produktivfreigabe) |
+| 📋 `validation-reports` | `summary.json` sowie Mustang-/KoSIT-Prüfberichte beider Plattformen | Nachweis der Validierung der Testrechnungen; bei Fehlern ggf. unvollständig |
+| 🐧 `xml-net11.0` | Unter Linux erzeugte Testrechnungen (derzeit 11 XMLs) und `manifest.json` | Nachweis der plattformunabhängigen Funktion, Vergleichs- und Validierungseingabe |
+| 🪟 `xml-net48` | Unter Windows erzeugte Testrechnungen (derzeit 11 XMLs) und `manifest.json` | Nachweis der Funktion unter NET48, Vergleichs- und Validierungseingabe |
+| 🔄 `compatibility-reports` | Berichte des Zeitplan-Jobs mit aktuellen Validatoren | Zusätzlicher Kompatibilitätsnachweis, kein Release-Gate |
+
+Die SHA256-Angabe neben einem GitHub-Artefakt betrifft den Upload, nicht die fachliche Gleichheit der XMLs. Unterschiedliche ZIP-Größen oder Prüfsummen sind möglich, auch wenn der XML-Vergleich erfolgreich ist.
+
+## 🧭 Lesbare Job- und Workflow-Zusammenfassungen
+
+Eigene Workflows schreiben am Job-Ende Markdown nach `GITHUB_STEP_SUMMARY`. In der Summary des CI-Laufs erscheinen:
+
+- 🔒 Build-Jobs: Status, tatsächliche XML-/Distributionsdateien, Größen, Upload-Link und aufklappbare Verzeichnisbäume.
+- 🔒 Validierung und 🔄 Kompatibilität: tatsächliche Berichtsstruktur, Upload-Link, Anzahl gültiger Rechnungen und Einzelergebnisse aus `summary.json`. Fehlende Berichte werden als fehlend angezeigt, nicht als Erfolg.
+- 📦 Release: Veröffentlichungsstatus, Link zum Release bei Erfolg und Liste der tatsächlich vorhandenen Release-Dateien.
+- 🧭 `summary` (`Workflow overview`): Ubuntu 24.04, nach `build`, `validate`, `compatibility`, `release` (auch wenn diese fehlschlagen oder übersprungen werden), Statusübersicht, Link zu den Artefakten und dieser Erklärung. Nur Anzeige, keine Artefakte, nur Leserechte, kein Release-Gate.
+- 🛡️ CodeQL: eigene Sicherheits-Zusammenfassung mit Link zu Befunden; kein Laufzeitnachweis.
+
+Die Bäume werden von [Write-JobSummary.ps1](../build/Write-JobSummary.ps1) aus den realen Dateien im jeweiligen Upload-Verzeichnis erzeugt, nicht aus einer fest eingetragenen Dateiliste. Der HTML-Block `details`/`summary` lässt sich auf GitHub ausklappen. Nur Namen, Größen und Prüfergebnisse, keine Rechnungsinhalte werden in die Zusammenfassung geschrieben. Bei fehlgeschlagenem Upload wird kein Download-Link vorgetäuscht. Die Dateiliste bezieht sich auf den lokalen Upload-Pfad; sie ist kein separater ZIP-Integritätsnachweis.
+
+Die Anzeige-Schritte verwenden `always()` und sind bewusst nicht blockierend (`continue-on-error` ausschließlich für die Anzeige); die eigentlichen Prüfungen, Uploads und Veröffentlichung behalten ihre bisherige Fehlerbehandlung. Bei Runner-Ausfall oder Abbruch kann auch eine Zusammenfassung fehlen. Der von GitHub verwaltete Dependabot-Workflow lässt sich auf diese Weise nicht konfigurieren.
+
+### Lokale Vorschau ohne GitHub
+
+```powershell
+pwsh -File ./build/Write-JobSummary.ps1 -Title 'NET48 lokal' -Status success -ArtifactNames net48-dist -ArtifactPaths ./dist -SummaryPath ./TestResults/summary.md
+```
+
+`-Status` bezeichnet den tatsächlichen Status des betrachteten lokalen Laufs; bei GitHub wird dieser automatisch aus dem Job übernommen. Für die Vorschau muss `TestResults/` existieren; es werden keine Rechnungen neu erzeugt.
 
 ## 📦 Release – Veröffentlichung
 
@@ -90,4 +126,4 @@ Für einen Fehlerbericht: Link zum Lauf, Commit, Job und ersten aussagekräftige
 
 ## 📝 Pflege bei neuen Workflows
 
-Bei jeder Erstellung, Umbenennung oder Änderung eines Workflows diese Übersicht im selben Commit mitpflegen. Je Workflow bzw. relevantem Job: Anzeigename und Datei, Kategorie, Auslöser, Plattform, Zweck, Abhängigkeiten, Artefakte, Berechtigungen sowie tatsächliche Release-Relevanz festhalten. Diagnosetests als solche benennen und ihre Lebensdauer angeben. Emoji-Präfixe können bei neuen Workflows auch als Anzeigenamen verwendet werden; bestehende Check-Namen erst nach Prüfung von Branchschutz/Required Checks ändern. Job-IDs, Abhängigkeiten und Trigger nicht allein für eine kosmetische Umbenennung ändern.
+Bei jeder Erstellung, Umbenennung oder Änderung eines Workflows diese Übersicht im selben Commit mitpflegen. Bei eigenen Workflows zusätzlich lesbare Job-Zusammenfassungen und Links zur Artefakt-Erklärung pflegen. Je Workflow bzw. relevantem Job: Anzeigename und Datei, Kategorie, Auslöser, Plattform, Zweck, Abhängigkeiten, Artefakte, Berechtigungen sowie tatsächliche Release-Relevanz festhalten. Diagnosetests als solche benennen und ihre Lebensdauer angeben. Emoji-Präfixe können bei neuen Workflows auch als Anzeigenamen verwendet werden; bestehende Check-Namen erst nach Prüfung von Branchschutz/Required Checks ändern. Job-IDs, Abhängigkeiten und Trigger nicht allein für eine kosmetische Umbenennung ändern.

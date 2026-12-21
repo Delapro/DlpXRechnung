@@ -29,9 +29,6 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '11.0.x'
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.13'
       - name: Build and CLI tests
         shell: pwsh
         env:
@@ -45,17 +42,42 @@ jobs:
           }
           ./Build.ps1 -Framework '${{ matrix.framework }}' -Version $version
           dotnet --info
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - id: upload_xml
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: xml-${{ matrix.framework }}
           path: TestResults/${{ matrix.framework }}/
           if-no-files-found: error
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - id: upload_dist
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.framework == 'net48'
         with:
           name: net48-dist
           path: dist/
           if-no-files-found: error
+      - name: Build and artifact summary
+        continue-on-error: true # Display only, never masks a failed build/test/validator.
+        if: always()
+        shell: pwsh
+        env:
+          JOB_STATUS: ${{ job.status }}
+          FRAMEWORK: ${{ matrix.framework }}
+          XML_URL: ${{ steps.upload_xml.outputs.artifact-url }}
+          DIST_URL: ${{ steps.upload_dist.outputs.artifact-url }}
+        run: |
+          $names = @("xml-$env:FRAMEWORK")
+          $paths = @("TestResults/$env:FRAMEWORK")
+          $urls = @([string]$env:XML_URL)
+          if ($env:FRAMEWORK -eq 'net48') {
+            $names += 'net48-dist'
+            $paths += 'dist'
+            $urls += [string]$env:DIST_URL
+          }
+          if (Test-Path ./build/Write-JobSummary.ps1) {
+            ./build/Write-JobSummary.ps1 -Title "🔒 Build und CLI-Tests: $env:FRAMEWORK" -Status $env:JOB_STATUS -Description 'Pflichtprüfung für ein Release. Bei einem Fehler den ersten fehlgeschlagenen Schritt öffnen.' -ArtifactNames $names -ArtifactPaths $paths -ArtifactUrls $urls
+          } else {
+            "## 🔒 Build $env:FRAMEWORK — $env:JOB_STATUS (Checkout/Dateien fehlen)" >> $env:GITHUB_STEP_SUMMARY
+          }
   validate:
     name: Compare and validate on Windows
     needs: build
@@ -65,9 +87,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.13'
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: corretto
@@ -80,17 +99,35 @@ jobs:
         with:
           name: xml-net11.0
           path: TestResults/net11.0
+      - name: Regression test for XML comparator
+        shell: pwsh
+        run: ./Tests/TestCompareResults.ps1
       - name: Compare XML content
-        run: python Tests/compare_results.py TestResults/net48 TestResults/net11.0
+        shell: pwsh
+        run: ./Tests/CompareResults.ps1 -Left TestResults/net48 -Right TestResults/net11.0
       - name: Validate XML with PS-E-Rechnung
         shell: pwsh
         run: ./Tests/Validate.ps1 -ResultsRoot TestResults -ReportRoot ValidationReports
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - id: upload_validation
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: validation-reports
           path: ValidationReports/
           if-no-files-found: warn
+      - name: Validation and artifact summary
+        continue-on-error: true # Display only, never masks a failed build/test/validator.
+        if: always()
+        shell: pwsh
+        env:
+          JOB_STATUS: ${{ job.status }}
+          REPORT_URL: ${{ steps.upload_validation.outputs.artifact-url }}
+        run: |
+          if (Test-Path ./build/Write-JobSummary.ps1) {
+            ./build/Write-JobSummary.ps1 -Title '🔒 XML-Vergleich und Validierung' -Status $env:JOB_STATUS -Description 'Pflichtprüfung: semantischer Vergleich und festgelegte Validatoren (Windows).' -ArtifactNames 'validation-reports' -ArtifactPaths 'ValidationReports' -ArtifactUrls @([string]$env:REPORT_URL) -ValidationSummary 'ValidationReports/summary.json'
+          } else {
+            "## 🔒 XML-Vergleich und Validierung — $env:JOB_STATUS (Checkout/Dateien fehlen)" >> $env:GITHUB_STEP_SUMMARY
+          }
   compatibility:
     name: Compatibility with latest validators (no release)
     if: github.event_name == 'schedule'
@@ -115,12 +152,26 @@ jobs:
           path: TestResults/net11.0
       - shell: pwsh
         run: ./Tests/Validate.ps1 -ResultsRoot TestResults -ReportRoot CompatibilityReports -LatestValidators
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - id: upload_compatibility
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: compatibility-reports
           path: CompatibilityReports/
           if-no-files-found: warn
+      - name: Validation and artifact summary
+        continue-on-error: true # Display only, never masks a failed build/test/validator.
+        if: always()
+        shell: pwsh
+        env:
+          JOB_STATUS: ${{ job.status }}
+          REPORT_URL: ${{ steps.upload_compatibility.outputs.artifact-url }}
+        run: |
+          if (Test-Path ./build/Write-JobSummary.ps1) {
+            ./build/Write-JobSummary.ps1 -Title '🔄 Kompatibilität mit aktuellen Validatoren' -Status $env:JOB_STATUS -Description 'Zusätzlicher Zeitplan-Test, kein Release-Gate.' -ArtifactNames 'compatibility-reports' -ArtifactPaths 'CompatibilityReports' -ArtifactUrls @([string]$env:REPORT_URL) -ValidationSummary 'CompatibilityReports/summary.json'
+          } else {
+            "## 🔄 Kompatibilität mit aktuellen Validatoren — $env:JOB_STATUS (Checkout/Dateien fehlen)" >> $env:GITHUB_STEP_SUMMARY
+          }
   release:
     name: Publish tested NET48 executable
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
@@ -154,3 +205,60 @@ jobs:
           $files | ForEach-Object { "$( (Get-FileHash -Algorithm SHA256 $_).Hash.ToLowerInvariant() )  $(Split-Path -Leaf $_)" } | Set-Content -Encoding utf8 SHA256SUMS.txt
           gh release create $tag --verify-tag --title "DlpXRechnung $tag" --generate-notes release/DlpXRechnung.exe DlpXRechnung-net48.zip ValidationReports.zip SHA256SUMS.txt
           if ($LASTEXITCODE) { throw 'GitHub release failed' }
+      - name: Release summary
+        continue-on-error: true # Display only, never masks a failed build/test/validator.
+        if: always()
+        shell: pwsh
+        env:
+          JOB_STATUS: ${{ job.status }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          "## 📦 Veröffentlichung — $env:JOB_STATUS" >> $env:GITHUB_STEP_SUMMARY
+          if ($env:JOB_STATUS -eq 'success') {
+            "[Release $env:RELEASE_TAG öffnen]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/releases/tag/$env:RELEASE_TAG)" >> $env:GITHUB_STEP_SUMMARY
+          } else {
+            'Veröffentlichung nicht erfolgreich abgeschlossen; Job-Log prüfen.' >> $env:GITHUB_STEP_SUMMARY
+          }
+          @('', '<details>', '<summary>📂 Vorhandene Release-Dateien</summary>', '', '```text', 'Release-Dateien/') >> $env:GITHUB_STEP_SUMMARY
+          foreach ($file in @('release/DlpXRechnung.exe','DlpXRechnung-net48.zip','ValidationReports.zip','SHA256SUMS.txt')) {
+            if (Test-Path -LiteralPath $file) {
+              $item = Get-Item -LiteralPath $file
+              "    $($item.Name) ($($item.Length) B)" >> $env:GITHUB_STEP_SUMMARY
+            }
+          }
+          @('```', '', '</details>', '', "[📚 Artefakt-Erklärung]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/$env:GITHUB_SHA/docs/Workflows.md#artefakte)") >> $env:GITHUB_STEP_SUMMARY
+  summary:
+    name: Workflow overview
+    if: always()
+    needs: [build, validate, compatibility, release]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Overall result
+        continue-on-error: true # Display only, never masks a failed build/test/validator.
+        shell: pwsh
+        env:
+          BUILD_STATUS: ${{ needs.build.result }}
+          VALIDATE_STATUS: ${{ needs.validate.result }}
+          COMPATIBILITY_STATUS: ${{ needs.compatibility.result }}
+          RELEASE_STATUS: ${{ needs.release.result }}
+        run: |
+          $symbols = @{success='✅';failure='❌';cancelled='⛔';skipped='⏭️'}
+          @(
+            '# 🧭 DlpXRechnung – Workflow-Übersicht'
+            ''
+            '| Aufgabe | Ergebnis | Release-Relevanz |'
+            '|---|---|---|'
+            "| 🔒 NET48 / NET11 Build und Tests | $($symbols[$env:BUILD_STATUS]) $env:BUILD_STATUS | Pflicht |"
+            "| 🔒 XML-Vergleich und Validierung | $($symbols[$env:VALIDATE_STATUS]) $env:VALIDATE_STATUS | Pflicht |"
+            "| 🔄 Aktuelle Validatoren | $($symbols[$env:COMPATIBILITY_STATUS]) $env:COMPATIBILITY_STATUS | Zusatzprüfung |"
+            "| 📦 Veröffentlichung | $($symbols[$env:RELEASE_STATUS]) $env:RELEASE_STATUS | Nur bei Release-Tag |"
+            ''
+            'Übersprungene Veröffentlichung bei Branch-Push und übersprungener Kompatibilitätstest außerhalb des Zeitplans sind erwartbar.'
+            ''
+            "[📚 Workflow-Übersicht und Bedeutung der Artefakte]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/$env:GITHUB_SHA/docs/Workflows.md#artefakte)"
+            ''
+            "[📦 Artefakte dieses Laufs]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID#artifacts) – tatsächliche Inhaltsbäume und Upload-Links stehen in den jeweiligen Job-Zusammenfassungen."
+            ''
+            'Die Übersicht ist eine Anzeige, kein zusätzliches Release-Gate. Maßgeblich sind die Pflichtjobs und ihre Prüfergebnisse.'
+          ) >> $env:GITHUB_STEP_SUMMARY

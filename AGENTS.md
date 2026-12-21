@@ -117,7 +117,8 @@ Regelwerk bedeutet derzeit lokale Plausibilitäts-/Pflichtfeldprüfung plus prof
 | `Build.ps1` / `build/Prepare-Vendor.ps1` | Build, Bezug des festgelegten Upstream-Commits, Lizenzsammlung, Tests |
 | `build/Computerhof.version` | Maßgeblicher Computerhof-Commit |
 | `build/Validators.json` | PS-E-Rechnung-Commit und Validator-Tags |
-| `Tests/` | Synthetische Fixture, CLI-/XML-Tests, Plattformvergleich und Validierung |
+| `Tests/` | Synthetische Fixture, native PowerShell-CLI-/XML-Tests, Plattformvergleich und Validierung |
+| `build/Write-JobSummary.ps1` | Markdown-Job-Zusammenfassung und dynamische Artefaktbäume |
 | `.github/workflows/ci.yml` | Build, Tests, Vergleich, Validierung, Kompatibilitätslauf, Release |
 | `.github/workflows/codeql.yml` / `.github/dependabot.yml` | Sicherheitsanalyse / Updates |
 | `docs/TransferFormat.md` / `docs/Pruefstatus.md` | Schnittstellenreferenz / laufender Prüfstatus |
@@ -134,7 +135,10 @@ Die Generatorgrenze erlaubt einen späteren Balsoft-Adapter. Der derzeitige fach
 
 ## 8. CI, Validierung und Releases
 
-Entwicklung: Git, .NET SDK 11, PowerShell 7, Python 3 (Standardbibliothek für Tests); NET48-Build unter Windows mit Developer Pack. Diese Werkzeuge sind keine Client-Voraussetzungen außer dem bereits vorhandenen NET48-Laufzeitframework.
+- **Verbindliche Testvorgabe:** Tests und Build-Hilfsskripte nativ in PowerShell 7 schreiben, plattformübergreifend und ohne Python oder zusätzliche PowerShell-Module als Voraussetzung. Die bisherige Python-Testimplementierung wurde ersetzt. Offizielle Validierung mit PS-E-Rechnung bleibt vorerst Windows-spezifisch.
+- Für eigene Workflows am Job-Ende nach Möglichkeit auch bei Fehlern lesbare Markdown-Zusammenfassungen über `GITHUB_STEP_SUMMARY` schreiben. Kategorien aus `docs/Workflows.md` verwenden, zur Artefakt-Erklärung verlinken; vorhandene Artefakte mit tatsächlichen Dateinamen als aufklappbare Bäume, Validatorergebnisse und Status aus den realen Job-/Step-Ergebnissen ausgeben. Zusammenfassungen sind reine Anzeige; keine fehlgeschlagenen Pflichtprüfungen dadurch als erfolgreich darstellen. Von GitHub verwaltete Workflows (Dependabot) nicht künstlich umbauen.
+
+Entwicklung: Git, .NET SDK 11, PowerShell 7 (`pwsh`, 7.0 oder neuer); NET48-Build unter Windows mit Developer Pack. Diese Werkzeuge sind keine Client-Voraussetzungen außer dem bereits vorhandenen NET48-Laufzeitframework.
 
 ```powershell
 pwsh -File ./Build.ps1 -Framework net48
@@ -142,13 +146,13 @@ pwsh -File ./Build.ps1 -Framework net11.0
 ```
 
 - Windows Server 2022: NET48-Build; CLI- und XML-Tests; Einzel-EXE-Test in leerem Verzeichnis ohne zusätzliche DLLs/Config. Linux (Ubuntu 24.04): NET11-Build **und tatsächliche Ausführung** derselben fachlichen Tests; nicht nur Kompilierbarkeit.
-- `Tests/smoke_test.py`: positive und negative Tests, u.a. Hilfe, Optionen, UTF-8/CP1252, absolute Pfade, Profile, Belegarten, Steuer, Skonto, Rundung, ungültige Daten/XML, nicht unterstützte Versionen, Exitcodes und Erhaltung des Ziels bei Fehler. Tests bei funktionalen Änderungen ergänzen. Keine Tests überspringen, um ein Release grün zu bekommen.
-- XML-Ergebnisse beider Plattformen als Artefakte an Windows weiterreichen und mit `Tests/compare_results.py` semantisch vergleichen. Abweichungen fachlich untersuchen; bloßes Formatieren ist kein Fehler.
+- `Tests/SmokeTest.ps1`: positive und negative Tests, u.a. Hilfe, Optionen, UTF-8/CP1252, absolute Pfade, Profile, Belegarten, Steuer, Skonto, Rundung, ungültige Daten/XML, nicht unterstützte Versionen, Exitcodes und Erhaltung des Ziels bei Fehler. Tests bei funktionalen Änderungen ergänzen. Keine Tests überspringen, um ein Release grün zu bekommen.
+- XML-Ergebnisse beider Plattformen als Artefakte an Windows weiterreichen und mit `Tests/CompareResults.ps1` semantisch vergleichen. Abweichungen fachlich untersuchen; bloßes Formatieren ist kein Fehler. `Tests/TestCompareResults.ps1` prüft den XML-Vergleich selbst (positive und negative Fälle).
 - Offizielle XML-Validierung durch das separate Repository [Delapro/PS-E-Rechnung](https://github.com/Delapro/PS-E-Rechnung) wiederverwenden. Vorläufig **nur Windows** für diesen Validierungsjob; keine Linux-Portierung von PS-E-Rechnung als Voraussetzung. Java 21, Mustang für ZUGFeRD-XML, KoSIT für XRechnung-XML. `Tests/Validate.ps1` nutzt explizit den erwarteten Validator und wertet `IsValid` aus. Kein PDF-Validator in diesem Projekt. Fehlende/unvollständige Prüfergebnisse müssen als Fehler gelten.
 - Baseline-Pins in `build/Validators.json`: PS-E-Rechnung `8ae17adbcd5205d53d0dbc5c6233ba5282de4855`; Mustang `core-2.27.0`; KoSIT `v1.6.3`; Konfiguration `v2026-08-31`. Aktuelle Datei ist maßgeblich, nicht diese historischen Werte. Passendes Regelwerk je erzeugter Versionsfamilie überprüfen.
 - CI für Änderungen und Pull Requests; wöchentlicher zusätzlicher Kompatibilitätstest mit aktuellen Validator-Releases, ohne Veröffentlichung. Regulärer Build/Release verwendet die festgelegten Versionen. CI-/Release-Actions auf verifizierten Commit-SHAs halten, Dependabot und separaten CodeQL-Scan pflegen. Nicht behaupten, dass CodeQL bereits verpflichtendes Release-Gate ist (in der Baseline nicht der Fall).
 - Release nur bei bewusst gesetztem Versions-Tag `vMAJOR.MINOR.PATCH` und erfolgreichen Build-/Test-/Validierungsjobs. Die bereits getestete NET48-EXE veröffentlichen, nicht erneut bauen. Artefakte: `DlpXRechnung.exe`, `DlpXRechnung-net48.zip` inklusive Lizenzhinweise, `SHA256SUMS.txt`, `ValidationReports.zip`. NET11 vorerst kein Produktiv-Release. Vor erstem Release zusätzlich fachliche Abnahme mit DeLaPro und Prüfung der Lizenzhinweise.
-- Minimale Workflow-Berechtigungen; `contents: write` nur für den Release-Job. Keine secrets oder unnötigen Berechtigungen für reguläre Builds. Fehlgeschlagene Checks nicht durch `continue-on-error` oder gelockerte fachliche Assertions kaschieren.
+- Minimale Workflow-Berechtigungen; `contents: write` nur für den Release-Job. Keine secrets oder unnötigen Berechtigungen für reguläre Builds. Fehlgeschlagene Checks nicht durch `continue-on-error` oder gelockerte fachliche Assertions kaschieren. Nur reine Anzeige-/Summary-Schritte dürfen nicht blockierend sein; niemals Build-, Test-, Validierungs-, Upload- oder Release-Schritte.
 
 ## 9. Bekannte offene Fachthemen / Integrationsgrenzen
 
@@ -180,8 +184,8 @@ Nach jeder relevanten Änderung:
 
 - Maßgebliche gelieferte Basis: `DlpXRechnung_GitHub_Ready_1.0.2.zip` (Source-Kandidat, ersetzt NET48-XML-only-Entwurf und älteren PDF-Entwurf). Der Projektverantwortliche hat den ersten Push nach GitHub als erfolgreich gemeldet. Der tatsächliche Remote-Commit, Status der laufenden Actions und eine etwaige spätere Änderung wurden beim Erstellen dieser Datei **nicht** unabhängig verifiziert.
 - In der bisherigen Erstellungsumgebung geprüft: ZIP-Integrität, Parsing der Projekt-/XML-/JSON-/YAML-Dateien, Python-Syntax, Test des XML-Vergleichers sowie bytegenauer Abgleich der fachlichen AVX-Zuordnung mit der vorherigen XML-only-Fassung. Diese Prüfungen sind keine C#-Build- oder Konformitätsnachweise.
-- Zuletzt nicht nachgewiesen: tatsächliche NET48-/NET11-Kompilierung, Restore, PowerShell-Ausführung, Einzel-EXE-Laufzeit, Linux-Laufzeit, Mustang/KoSIT-Ergebnisse, CodeQL-Ergebnisse, fachliche Produktivabnahme und erstes Release. Vorliegende aktuelle CI-Ergebnisse können diesen historischen Stand überholen. Keine fertig kompilierte EXE im ursprünglichen Source-ZIP.
-- Nächster sinnvoller Schritt: aktuellen Repository-Stand und ersten Actions-Lauf ansehen; konkrete Fehler anhand der Logs minimal korrigieren, beide Plattformen und Validatoren erneut prüfen. Keine neuen Funktionen vor Stabilisierung des vorhandenen Konverters nötig. Danach tatsächliche DeLaPro-Rechnungsfälle und die separat erzeugten Hybrid-PDFs fachlich abnehmen; Lizenz-/NOTICE- und Lockfile-Punkte klären; erst dann Release-Tag/Freigabe.
+- Der Projektverantwortliche meldet den erfolgreichen CI-Lauf [50791306201](https://github.com/Delapro/DlpXRechnung/actions/runs/50791306201) für die bisherige Python-Testfassung mit vier Artefakten. Dies ist der bisherige erfolgreiche Referenzstand, nicht der Nachweis für die neue PowerShell-Testfassung. Aktueller und detaillierter Prüfstatus: `docs/Pruefstatus.md`.
+- Nächster sinnvoller Schritt: native PowerShell-Testfassung und Workflow-Zusammenfassungen in CI erneut auf beiden Plattformen prüfen. Danach tatsächliche DeLaPro-Rechnungsfälle und die separat erzeugten Hybrid-PDFs fachlich abnehmen; Lizenz-/NOTICE- und Lockfile-Punkte klären; erst dann Release-Tag/Freigabe.
 - Weiterführende private Referenzen, nur wenn für DeLaPro-Änderungen nötig: `_DLPSource(20261220-073046).ZIP`, `_DLPSource-FORMREP(9).zip`, `DeLaPro_XRechnung_ZUGFeRD_Patch(1).zip`, `DeLaPro_ERechnung_Aenderungen.zip`, `DeLaPro_ERechnung_Source_20261220.zip` und `README_Integration.txt`. Bei späteren Arbeiten aktuelle Dateien vom Projektverantwortlichen beziehen, falls sie nicht verfügbar sind. Der frühere Chat ist keine notwendige Voraussetzung.
 
 **Bei einem neuen Chat:** Diese Datei und den aktuellen Repository-Stand als Arbeitsgrundlage verwenden. Zunächst den neuesten tatsächlichen Prüfstatus ermitteln; die hier dokumentierten Architekturgrenzen und Benutzervorgaben respektieren. Keine bereits entschiedenen Grundlagen erneut zur Diskussion stellen, sofern neue technische Erkenntnisse keine Änderung erfordern.

@@ -1,0 +1,102 @@
+#requires -Version 7.0
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$Title,
+    [ValidateSet('success','failure','cancelled','skipped')][string]$Status = 'success',
+    [string]$Description,
+    [string[]]$ArtifactNames = @(),
+    [string[]]$ArtifactPaths = @(),
+    [string[]]$ArtifactUrls = @(),
+    [string]$ValidationSummary,
+    [string]$SummaryPath = $env:GITHUB_STEP_SUMMARY
+)
+$ErrorActionPreference = 'Stop'
+if (-not $SummaryPath) { throw 'Set -SummaryPath for a local preview.' }
+if ($ArtifactNames.Count -ne $ArtifactPaths.Count -or ($ArtifactUrls.Count -gt 0 -and $ArtifactUrls.Count -ne $ArtifactNames.Count)) { throw 'Artifact name/path/URL counts must match.' }
+$lines = [Collections.Generic.List[string]]::new()
+$symbols = @{success='✅';failure='❌';cancelled='⛔';skipped='⏭️'}
+$meaning = @{
+    'net48-dist' = '📦 Produktive NET48-EXE und Lizenzinformationen'
+    'xml-net48' = '🪟 Unter Windows erzeugte Testrechnungen und Manifest'
+    'xml-net11.0' = '🐧 Unter Linux erzeugte Testrechnungen und Manifest'
+    'validation-reports' = '📋 Mustang-/KoSIT-Prüfberichte beider Plattformen'
+    'compatibility-reports' = '🔄 Berichte des zusätzlichen Tests mit aktuellen Validatoren'
+    'Release-Dateien' = '📦 EXE, ZIP-Pakete und SHA256-Prüfsummen für das Release'
+}
+$lines.Add("## $Title")
+$lines.Add('')
+$lines.Add("**Status:** $($symbols[$Status]) $Status")
+$lines.Add('')
+if ($Description) { $lines.Add($Description); $lines.Add('') }
+$repo = if ($env:GITHUB_REPOSITORY) { $env:GITHUB_REPOSITORY } else { 'Delapro/DlpXRechnung' }
+$server = if ($env:GITHUB_SERVER_URL) { $env:GITHUB_SERVER_URL } else { 'https://github.com' }
+$ref = if ($env:GITHUB_SHA) { $env:GITHUB_SHA } else { 'main' }
+$lines.Add("[📚 Workflow-Übersicht und Artefakt-Erklärung]($server/$repo/blob/$ref/docs/Workflows.md#artefakte)")
+$lines.Add('')
+
+function Add-Tree {
+    param([string]$Directory, [string]$Prefix = '')
+    $items = @(Get-ChildItem -LiteralPath $Directory | Sort-Object @{Expression={-not $_.PSIsContainer}}, Name)
+    for ($i=0; $i -lt $items.Count; $i++) {
+        $item = $items[$i]
+        $last = $i -eq ($items.Count-1)
+        $branch = if ($last) { '└── ' } else { '├── ' }
+        $suffix = if ($item.PSIsContainer) { '/' } else { " ($($item.Length) B)" }
+        $lines.Add("$Prefix$branch$($item.Name)$suffix")
+        if ($item.PSIsContainer -and -not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            $next = if ($last) { '    ' } else { '│   ' }
+            Add-Tree $item.FullName ($Prefix + $next)
+        }
+    }
+}
+
+for ($i=0; $i -lt $ArtifactNames.Count; $i++) {
+    $name = $ArtifactNames[$i]
+    $path = $ArtifactPaths[$i]
+    $url = if ($ArtifactUrls.Count) { $ArtifactUrls[$i] } else { '' }
+    $lines.Add("### $name")
+    $lines.Add('')
+    $lines.Add([string]$meaning[$name])
+    $lines.Add('')
+    if ($url) { $lines.Add("[⬇️ Artefakt öffnen]($url)"); $lines.Add('') }
+    elseif ($env:GITHUB_ACTIONS -and $name -ne 'Release-Dateien') { $lines.Add('Kein Upload-Link vorhanden (Upload fehlgeschlagen oder übersprungen).'); $lines.Add('') }
+    if (-not (Test-Path -LiteralPath $path)) { $lines.Add('Keine Dateien erzeugt.'); $lines.Add(''); continue }
+    $count = @(Get-ChildItem -LiteralPath $path -File -Recurse).Count
+    $lines.Add('<details>')
+    $lines.Add("<summary>📂 Inhalt anzeigen ($count Dateien)</summary>")
+    $lines.Add('')
+    $lines.Add('```text')
+    $lines.Add("$name/")
+    Add-Tree $path
+    $lines.Add('```')
+    $lines.Add('')
+    $lines.Add('</details>')
+    $lines.Add('')
+}
+if ($ValidationSummary -and (Test-Path -LiteralPath $ValidationSummary)) {
+    $report = Get-Content -LiteralPath $ValidationSummary -Raw | ConvertFrom-Json
+    $results = @($report.Results)
+    $passed = @($results | Where-Object IsValid -EQ $true).Count
+    $lines.Add("**Validierung:** $passed / $($results.Count) erfolgreich.")
+    $lines.Add('')
+    $lines.Add('<details>')
+    $lines.Add('<summary>🧾 Ergebnisse je Testrechnung</summary>')
+    $lines.Add('')
+    $lines.Add('| Plattform | Datei | Validator | Ergebnis |')
+    $lines.Add('|---|---|---|---|')
+    foreach ($case in $results) {
+        $state = if ($case.IsValid -eq $true) { '✅ gültig' } else { '❌ fehlgeschlagen' }
+        $lines.Add("| $($case.Framework) | $($case.File) | $($case.Validator) | $state |")
+    }
+    $lines.Add('')
+    $lines.Add('</details>')
+    $lines.Add('')
+} elseif ($ValidationSummary) {
+    $lines.Add('Kein Validierungsbericht vorhanden. Keine erfolgreiche Validierung ableiten.')
+    $lines.Add('')
+}
+# GitHub limits a step summary to 1 MiB. Keep a complete block or a short fallback.
+$text = ($lines -join "`n") + "`n"
+$encoding = [Text.UTF8Encoding]::new($false)
+if ($encoding.GetByteCount($text) -gt 900000) { $text = "## $Title`n`nStatus: $Status. Dateiliste zu groß; Artefakte im Lauf öffnen.`n" }
+[IO.File]::AppendAllText($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($SummaryPath), $text, $encoding)

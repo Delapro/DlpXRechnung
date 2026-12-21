@@ -47,8 +47,7 @@ try {
     $binary = if ($Framework -eq 'net48') { "$bin/DlpXRechnung.exe" } else { "$bin/DlpXRechnung.dll" }
     if (-not (Test-Path $binary)) { throw 'Missing output binary' }
     if (-not $SkipTests) {
-        & python Tests/smoke_test.py --framework $Framework --binary $binary --results "TestResults/$Framework" --version $Version
-        if ($LASTEXITCODE) { throw 'Smoke tests failed' }
+        & ./Tests/SmokeTest.ps1 -Framework $Framework -Binary $binary -Results "TestResults/$Framework" -Version $Version
     }
     if ($Framework -eq 'net48') {
         New-Item -ItemType Directory -Force dist | Out-Null

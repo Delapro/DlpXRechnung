@@ -56,7 +56,7 @@ Regelwerk AUTO/EN16931/XRECHNUNG: lokale Plausibilitätsprüfung, keine offiziel
 
 ## Build
 
-Entwicklungsrechner: Git, .NET SDK 11, PowerShell 7, Python 3.10+ (Tests); für NET48 zusätzlich Windows und .NET Framework 4.8 Developer Pack. Netzwerkzugriff auf GitHub und NuGet.org. Kein GitHub-Packages-Token erforderlich.
+Entwicklungsrechner: Git, .NET SDK 11, PowerShell 7 (`pwsh`, 7.0 oder neuer; keine Python-Installation, keine zusätzlichen PowerShell-Module); für NET48 zusätzlich Windows und .NET Framework 4.8 Developer Pack. Netzwerkzugriff auf GitHub und NuGet.org. Kein GitHub-Packages-Token erforderlich.
 
 ```powershell
 pwsh -File ./Build.ps1 -Framework net48
@@ -66,6 +66,17 @@ pwsh -File ./Build.ps1 -Framework net11.0
 Der erste Aufruf läuft unter Windows, der zweite unter Linux oder Windows. `-SkipTests` ist nur für lokale Diagnose vorgesehen. Für NET48 wird `dist/DlpXRechnung.exe` samt Lizenzhinweisen erzeugt; für NET11 der normale framework-dependent Build unter `src/bin/Release/net11.0`. Auf dem NET48-Client muss .NET Framework 4.8 oder 4.8.1 bereits vorhanden sein. Die DLL-Einbettung wird getestet, indem ausschließlich die EXE in ein leeres temporäres Verzeichnis kopiert wird. Die Linux-Ausgabe verwendet normale DLL-Referenzen. NET11 wird nicht als Client-Release verteilt.
 
 Computerhof 18.3.0 wird anhand des vollständigen Commit-Hashes in `build/Computerhof.version` bezogen. Nur das XML-Projekt wird gebaut, mit NET48/NET8 als Upstream-Zielen; NET11 konsumiert die NET8-Assembly. Der Build ändert die Upstream-Projektdatei lokal (keine C#-Änderung), deaktiviert die Paketerstellung und sammelt verfügbare Lizenz-/NOTICE-Dateien. Kein Fremdsource im Git-Repository. `src/ComputerhofGenerator.cs` bildet die Generatorgrenze für einen späteren Balsoft-Adapter; der fachliche Mapper bleibt vorerst Computerhof-spezifisch.
+
+Die CLI-Tests können ohne erneuten Build ausgeführt werden:
+
+```powershell
+pwsh -File ./Tests/SmokeTest.ps1 -Framework net48 -Binary ./dist/DlpXRechnung.exe -Results ./TestResults/net48 -Version 1.0.2
+pwsh -File ./Tests/SmokeTest.ps1 -Framework net11.0 -Binary ./src/bin/Release/net11.0/DlpXRechnung.dll -Results ./TestResults/net11.0 -Version 1.0.2
+pwsh -File ./Tests/TestCompareResults.ps1
+pwsh -File ./Tests/CompareResults.ps1 -Left ./TestResults/net48 -Right ./TestResults/net11.0
+```
+
+Die Versionsangabe muss zur getesteten EXE/DLL passen. Der XML-Vergleich benötigt beide Ergebnisverzeichnisse; sie können auch aus zwei verschiedenen Systemen stammen. Die offiziellen Validatoren laufen weiterhin nur unter Windows.
 
 ## CI / Release
 
@@ -79,7 +90,9 @@ Die [Workflow-Übersicht](docs/Workflows.md) beschreibt die Jobs, Auslöser, Abh
 4. Release nur für Push eines Tags `vMAJOR.MINOR.PATCH`, erst nach Build und Validierung. Die getestete NET48-EXE wird nicht neu gebaut. Release enthält EXE, ZIP mit Lizenzhinweisen, SHA256SUMS und Validierungsberichte.
 5. Wöchentlich zusätzlicher Test mit aktuellen Validator-Releases, ohne Veröffentlichung. Die normale CI verwendet feste Validator-Tags und den PS-E-Rechnung-Commit aus `build/Validators.json`.
 
-Die CI-/Release-Actions sind auf vollständige Commit-SHAs der offiziellen Releases festgelegt; Dependabot überwacht diese. CodeQL verwendet den offiziellen v4-Tag. SDK-, Java- und Python-Patchstände werden laufend aktualisiert; für bitgenaue Reproduzierbarkeit wären auch diese festzulegen. NuGet-Transitivreferenzen und tatsächliche Lizenztexte vor Veröffentlichung prüfen; ein verifizierter NuGet-Lockfile ist erst nach dem ersten echten Restore möglich. CodeQL ist als separater Source-Scan vorbereitet. Keine Secrets notwendig; ausschließlich der Release-Job hat `contents: write`.
+6. Job-Zusammenfassungen und abschließende Workflow-Übersicht mit Status, Links, ausklappbaren Artefaktbäumen und Validierungsergebnissen. Sie sind reine Anzeige und keine zusätzliche Release-Prüfung. Siehe [Artefakt-Erklärung](docs/Workflows.md#artefakte).
+
+Die CI-/Release-Actions sind auf vollständige Commit-SHAs der offiziellen Releases festgelegt; Dependabot überwacht diese. CodeQL verwendet den offiziellen v4-Tag. SDK-, Java- und PowerShell-Patchstände werden laufend aktualisiert; für bitgenaue Reproduzierbarkeit wären auch diese festzulegen. NuGet-Transitivreferenzen und tatsächliche Lizenztexte vor Veröffentlichung prüfen; ein verifizierter NuGet-Lockfile ist erst nach dem ersten echten Restore möglich. CodeQL ist als separater Source-Scan vorbereitet. Keine Secrets notwendig; ausschließlich der Release-Job hat `contents: write`.
 
 ## Erstes Repository
 
