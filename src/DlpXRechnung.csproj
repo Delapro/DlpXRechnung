@@ -14,10 +14,6 @@
     <NuGetAudit>true</NuGetAudit>
     <NuGetAuditMode>all</NuGetAuditMode>
   </PropertyGroup>
-  <!-- The normal build remains unchanged. Only the diagnostic merge disables the embedded DLLs. -->
-  <PropertyGroup Condition="'$(TargetFramework)' == 'net48' and '$(DlpUseEmbeddedDependencies)' != 'false'">
-    <DefineConstants>$(DefineConstants);DLP_EMBEDDED_DEPENDENCIES</DefineConstants>
-  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../vendor/ZUGFeRD-csharp-maintained/ZUGFeRD/ZUGFeRD.csproj" />
     <Reference Include="System.Xml.Linq" Condition="'$(TargetFramework)' == 'net48'" />
@@ -28,14 +24,5 @@
   </ItemGroup>
   <Target Name="RequireGeneratedNotices" BeforeTargets="PrepareForBuild">
     <Error Condition="!Exists('$(MSBuildProjectDirectory)/../build/GeneratedNotices.txt')" Text="GeneratedNotices.txt is missing. Run Build.ps1 to prepare complete third-party notices before building." />
-  </Target>
-  <Target Name="EmbedManagedDependencies" AfterTargets="ResolveReferences" BeforeTargets="PrepareResources" Condition="'$(TargetFramework)' == 'net48' and '$(DlpUseEmbeddedDependencies)' != 'false'">
-    <ItemGroup>
-      <EmbeddedResource Include="@(ReferenceCopyLocalPaths)" Condition="'%(ReferenceCopyLocalPaths.Extension)' == '.dll' and '%(ReferenceCopyLocalPaths.DestinationSubDirectory)' == ''">
-        <LogicalName>Dlp.Dep.%(ReferenceCopyLocalPaths.Filename).dll</LogicalName>
-        <WithCulture>false</WithCulture>
-        <Type>Non-Resx</Type>
-      </EmbeddedResource>
-    </ItemGroup>
   </Target>
 </Project>

@@ -77,7 +77,8 @@ jobs:
           $paths += "TestResults/$env:FRAMEWORK"
           $urls += [string]$env:XML_URL
           if (Test-Path ./build/Write-JobSummary.ps1) {
-            ./build/Write-JobSummary.ps1 -Title "🔒 Build und CLI-Tests: $env:FRAMEWORK" -Status $env:JOB_STATUS -Description 'Pflichtprüfung für ein Release.' -ArtifactNames $names -ArtifactPaths $paths -ArtifactUrls $urls
+            $description = if ($env:FRAMEWORK -eq 'net48') { 'Pflichtprüfung für ein Release. NET48: ILRepack und Einzel-EXE-Test.' } else { 'Pflichtprüfung für ein Release.' }
+            ./build/Write-JobSummary.ps1 -Title "🔒 Build und CLI-Tests: $env:FRAMEWORK" -Status $env:JOB_STATUS -Description $description -ArtifactNames $names -ArtifactPaths $paths -ArtifactUrls $urls
           } else {
             "## 🔒 Build $env:FRAMEWORK — $env:JOB_STATUS (Checkout/Dateien fehlen)" >> $env:GITHUB_STEP_SUMMARY
           }

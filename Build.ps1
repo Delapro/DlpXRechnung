@@ -1,10 +1,11 @@
 #requires -Version 7.0
 param([ValidateSet('net48','net11.0')][string]$Framework = $(if ($IsWindows) {'net48'} else {'net11.0'}),
       [ValidateSet('Debug','Release')][string]$Configuration = 'Release',
-      [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '1.0.2', [switch]$SkipTests, [switch]$SkipDistribution)
+      [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '1.0.2', [switch]$SkipTests)
 $ErrorActionPreference = 'Stop'
 if ($Framework -eq 'net48' -and -not $IsWindows) { throw 'NET48 runtime tests require Windows.' }
 Push-Location $PSScriptRoot
+$packagingTemp = $null
 try {
     & ./build/Prepare-Vendor.ps1
     $project = 'src/DlpXRechnung.csproj'
@@ -42,15 +43,25 @@ try {
     }
     [IO.File]::WriteAllLines((Join-Path $PSScriptRoot 'build/GeneratedNotices.txt'), $notices, [Text.UTF8Encoding]::new($false))
     # Version is applied to our project only through the project-local DlpVersion property.
-    & dotnet build $project -c $Configuration -f $Framework --no-restore "-p:DlpVersion=$Version"
-    if ($LASTEXITCODE) { throw 'Build failed' }
-    $bin = "src/bin/$Configuration/$Framework"
-    $binary = if ($Framework -eq 'net48') { "$bin/DlpXRechnung.exe" } else { "$bin/DlpXRechnung.dll" }
+    if ($Framework -eq 'net48') {
+        # Fresh staging prevents stale resources and copy-local DLLs from prior builds.
+        $packagingTemp = Join-Path ([IO.Path]::GetTempPath()) ('dlp-ilrepack-' + [guid]::NewGuid().ToString('N'))
+        [IO.Directory]::CreateDirectory($packagingTemp) | Out-Null
+        $stage = Join-Path $packagingTemp 'unmerged'
+        & dotnet build $project -c $Configuration -f $Framework --no-restore -t:Rebuild -o $stage "-p:DlpVersion=$Version"
+        if ($LASTEXITCODE) { throw 'NET48 build failed' }
+        $binary = Join-Path $packagingTemp 'merged/DlpXRechnung.exe'
+        & ./build/Merge-Net48.ps1 -InputDirectory $stage -OutputFile $binary -WorkDirectory $packagingTemp
+    } else {
+        & dotnet build $project -c $Configuration -f $Framework --no-restore "-p:DlpVersion=$Version"
+        if ($LASTEXITCODE) { throw 'Build failed' }
+        $binary = "src/bin/$Configuration/$Framework/DlpXRechnung.dll"
+    }
     if (-not (Test-Path $binary)) { throw 'Missing output binary' }
     if (-not $SkipTests) {
         & ./Tests/SmokeTest.ps1 -Framework $Framework -Binary $binary -Results "TestResults/$Framework" -Version $Version -ExpectedNotices 'build/GeneratedNotices.txt'
     }
-    if ($Framework -eq 'net48' -and -not $SkipDistribution) {
+    if ($Framework -eq 'net48') {
         New-Item -ItemType Directory -Force dist | Out-Null
         Copy-Item $binary dist/DlpXRechnung.exe -Force
         # dist is generated output; remove only known legacy distribution files.
@@ -59,4 +70,10 @@ try {
             if (Test-Path -LiteralPath $old -PathType Leaf) { Remove-Item -LiteralPath $old -Force }
         }
     }
-} finally { Pop-Location }
+} finally {
+    try {
+        if ($packagingTemp -and (Test-Path -LiteralPath $packagingTemp)) {
+            Remove-Item -LiteralPath $packagingTemp -Recurse -Force
+        }
+    } finally { Pop-Location }
+}

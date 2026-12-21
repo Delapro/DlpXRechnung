@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Reflection;
-using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace DlpXRechnung
@@ -13,41 +11,12 @@ namespace DlpXRechnung
         private static int Main(string[] args)
         {
             Console.OutputEncoding = new UTF8Encoding(false);
-#if DLP_EMBEDDED_DEPENDENCIES
-            AppDomain.CurrentDomain.AssemblyResolve += ResolveEmbeddedAssembly;
-#endif
 #if !NETFRAMEWORK
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 #endif
-            return Run(args);
-        }
-
-        // The resolver must be installed before the JIT sees any library types.
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        private static int Run(string[] args)
-        {
             return Cli.Run(args);
         }
 
- #if DLP_EMBEDDED_DEPENDENCIES
-        private static Assembly ResolveEmbeddedAssembly(object sender, ResolveEventArgs args)
-        {
-            var requested = new AssemblyName(args.Name);
-            if (requested.Name.EndsWith(".resources", StringComparison.OrdinalIgnoreCase)) return null;
-            foreach (var existing in AppDomain.CurrentDomain.GetAssemblies())
-                if (existing.FullName == requested.FullName) return existing;
-            using (var stream = typeof(Program).Assembly.GetManifestResourceStream("Dlp.Dep." + requested.Name + ".dll"))
-            {
-                if (stream == null) return null;
-                using (var buffer = new MemoryStream())
-                {
-                    stream.CopyTo(buffer);
-                    return Assembly.Load(buffer.ToArray());
-                }
-            }
-        }
-
-#endif
         // Both CLI modes use the same three resources; export preserves the original bytes.
         private static readonly string[] LicenseFiles = { "LICENSE", "NOTICE", "THIRD-PARTY-NOTICES.txt" };
         private static readonly string[] LicenseResources = { "Dlp.License.Project", "Dlp.License.Notice", "Dlp.License.ThirdParty" };

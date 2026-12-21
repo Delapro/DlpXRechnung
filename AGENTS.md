@@ -39,7 +39,7 @@ PDF-Erstellung, Einbettung, Archivierung, Druck, Mail-/Dateiexport und deren Feh
 | Modernes Testziel | `net11.0`, Linux, normaler framework-dependent Build |
 | NET10 | Bewusst nicht zusätzlich vorgesehen |
 | Client-Auslieferung | Eine `DlpXRechnung.exe` für NET48, keine separaten Laufzeit-DLLs oder zusätzlichen Installationen, sofern .NET Framework 4.8/4.8.1 bereits vorhanden ist |
-| NET48-Abhängigkeiten | Managed Assemblies als Ressourcen einbetten, Resolver vor Bibliotheksnutzung initialisieren; tatsächliche Ein-Datei-Lauffähigkeit testen |
+| NET48-Abhängigkeiten | ILRepack (Pin `build/ILRepack.version`, derzeit 2.0.48) führt Copy-local-Assemblies nach normaler NET48-Kompilierung zusammen; kein eigener DLL-Resolver und keine eingebetteten DLL-Ressourcen. PE-Metadaten und tatsächliche Ein-Datei-Lauffähigkeit der gemergten EXE prüfen. |
 | NET11 | Gleiche fachliche Implementierung, reguläre Assembly-Auflösung; Codepage-Provider für ältere XML-Encoding-Deklarationen registrieren |
 | Primäre Bibliothek | Computerhof/ZUGFeRD-csharp-maintained (nur XML-Komponente) |
 | Lizenz des Projekts | Apache-2.0 |
@@ -111,14 +111,15 @@ Regelwerk bedeutet derzeit lokale Plausibilitäts-/Pflichtfeldprüfung plus prof
 
 | Datei/Verzeichnis | Zuständigkeit |
 |---|---|
-| `src/Program.cs` | Einstieg, Encoding, NET48-Assembly-Resolver, Lizenzressourcen |
+| `src/Program.cs` | Einstieg, Encoding, Lizenzressourcen (kein eigener Assembly-Resolver) |
 | `src/Cli.cs` | Argumente, Exitcodes, Dateiverarbeitung, UTF-8-Log |
 | `src/Transfer.cs` | Sicherer XML-Parser, ExportSettings, Werte und Eingabeprüfung |
 | `src/InvoiceBuilder.cs` | Fachliche AVX-zu-Computerhof-Zuordnung |
 | `src/ComputerhofGenerator.cs` | `IInvoiceGenerator`, aktive Implementierung, CII-Ausgabe und Kontroll-Lesen |
-| `src/DlpXRechnung.csproj` | Multi-Targeting, Referenzen, DLL-/Lizenzeinbettung |
+| `src/DlpXRechnung.csproj` | Multi-Targeting, normale Projekt-/Assembly-Referenzen, Lizenzeinbettung |
 | `Build.ps1` / `build/Prepare-Vendor.ps1` | Build, Bezug des festgelegten Upstream-Commits, Lizenzsammlung, Tests |
 | `build/Computerhof.version` | Maßgeblicher Computerhof-Commit |
+| `build/Merge-Net48.ps1` / `build/ILRepack.version` | NET48-Assembly-Merge, gepinntes Build-Werkzeug und verpflichtende PE-Metadatenprüfung |
 | `build/Validators.json` | PS-E-Rechnung-Commit und Validator-Tags |
 | `Tests/` | Synthetische Fixture, native PowerShell-CLI-/XML-Tests, Plattformvergleich und Validierung |
 | `build/Write-JobSummary.ps1` | Markdown-Job-Zusammenfassung und dynamische Artefaktbäume |
@@ -148,7 +149,7 @@ pwsh -File ./Build.ps1 -Framework net48
 pwsh -File ./Build.ps1 -Framework net11.0
 ```
 
-- Windows Server 2022: NET48-Build; CLI- und XML-Tests; Einzel-EXE-Test in leerem Verzeichnis ohne zusätzliche DLLs/Config. Linux (Ubuntu 24.04): NET11-Build **und tatsächliche Ausführung** derselben fachlichen Tests; nicht nur Kompilierbarkeit.
+- Windows Server 2022: NET48-Build mit ILRepack; CLI- und XML-Tests der gemergten EXE; Einzel-EXE-Test in leerem Verzeichnis ohne zusätzliche DLLs/Config. Linux (Ubuntu 24.04): NET11-Build **und tatsächliche Ausführung** derselben fachlichen Tests; nicht nur Kompilierbarkeit.
 - `Tests/SmokeTest.ps1`: positive und negative Tests, u.a. Hilfe, Optionen, UTF-8/CP1252, absolute Pfade, Profile, Belegarten, Steuer, Skonto, Rundung, ungültige Daten/XML, nicht unterstützte Versionen, Exitcodes und Erhaltung des Ziels bei Fehler. Tests bei funktionalen Änderungen ergänzen. Keine Tests überspringen, um ein Release grün zu bekommen.
 - XML-Ergebnisse beider Plattformen als Artefakte an Windows weiterreichen und mit `Tests/CompareResults.ps1` semantisch vergleichen. Abweichungen fachlich untersuchen; bloßes Formatieren ist kein Fehler. `Tests/TestCompareResults.ps1` prüft den XML-Vergleich selbst (positive und negative Fälle).
 - Offizielle XML-Validierung durch das separate Repository [Delapro/PS-E-Rechnung](https://github.com/Delapro/PS-E-Rechnung) wiederverwenden. Vorläufig **nur Windows** für diesen Validierungsjob; keine Linux-Portierung von PS-E-Rechnung als Voraussetzung. Java 21, Mustang für ZUGFeRD-XML, KoSIT für XRechnung-XML. `Tests/Validate.ps1` nutzt explizit den erwarteten Validator und wertet `IsValid` aus. Kein PDF-Validator in diesem Projekt. Fehlende/unvollständige Prüfergebnisse müssen als Fehler gelten.
@@ -189,13 +190,13 @@ Nach jeder relevanten Änderung:
 - Maßgebliche gelieferte Basis: `DlpXRechnung_GitHub_Ready_1.0.2.zip` (Source-Kandidat, ersetzt NET48-XML-only-Entwurf und älteren PDF-Entwurf). Der Projektverantwortliche hat den ersten Push nach GitHub als erfolgreich gemeldet. Der tatsächliche Remote-Commit, Status der laufenden Actions und eine etwaige spätere Änderung wurden beim Erstellen dieser Datei **nicht** unabhängig verifiziert.
 - In der bisherigen Erstellungsumgebung geprüft: ZIP-Integrität, Parsing der Projekt-/XML-/JSON-/YAML-Dateien, Python-Syntax, Test des XML-Vergleichers sowie bytegenauer Abgleich der fachlichen AVX-Zuordnung mit der vorherigen XML-only-Fassung. Diese Prüfungen sind keine C#-Build- oder Konformitätsnachweise.
 - Der Projektverantwortliche meldet den erfolgreichen CI-Lauf [50791306201](https://github.com/Delapro/DlpXRechnung/actions/runs/50791306201) für die bisherige Python-Testfassung mit vier Artefakten. Dies ist der bisherige erfolgreiche Referenzstand, nicht der Nachweis für die neue PowerShell-Testfassung. Aktueller und detaillierter Prüfstatus: `docs/Pruefstatus.md`.
-- Nächster sinnvoller Schritt: CI nach Lizenzexport-/Build-Kennungsänderung auf beiden Plattformen prüfen (PowerShell-Tests, Einzel-EXE-Artefakt, XML-Vergleich/Validierung). Der Projektverantwortliche hat die kompakte Summary als passend bestätigt; der neue Build und Release-Lauf sind noch nicht nachgewiesen. Danach tatsächliche DeLaPro-Rechnungsfälle und die separat erzeugten Hybrid-PDFs fachlich abnehmen; Lizenz-/NOTICE- und Lockfile-Punkte klären; erst dann Release-Tag/Freigabe.
+- Nächster sinnvoller Schritt: regulären CI-Lauf nach der ILRepack-Integration auf beiden Plattformen prüfen. Diagnose 50813357103: 11/11 XMLs bytegleich, 11/11 gültig laut den vorliegenden Artefakten; dies bestätigt den Diagnosebuild, nicht den neuen regulären Build. Danach tatsächliche DeLaPro-Rechnungsfälle und separat erzeugte Hybrid-PDFs fachlich abnehmen, die Chrome-Warnung unabhängig prüfen, Lizenz-/NOTICE-, Lockfile- und Signierpunkte klären; erst dann Release-Tag/Freigabe.
 - Weiterführende private Referenzen, nur wenn für DeLaPro-Änderungen nötig: `_DLPSource(20261220-073046).ZIP`, `_DLPSource-FORMREP(9).zip`, `DeLaPro_XRechnung_ZUGFeRD_Patch(1).zip`, `DeLaPro_ERechnung_Aenderungen.zip`, `DeLaPro_ERechnung_Source_20261220.zip` und `README_Integration.txt`. Bei späteren Arbeiten aktuelle Dateien vom Projektverantwortlichen beziehen, falls sie nicht verfügbar sind. Der frühere Chat ist keine notwendige Voraussetzung.
 
 **Bei einem neuen Chat:** Diese Datei und den aktuellen Repository-Stand als Arbeitsgrundlage verwenden. Zunächst den neuesten tatsächlichen Prüfstatus ermitteln; die hier dokumentierten Architekturgrenzen und Benutzervorgaben respektieren. Keine bereits entschiedenen Grundlagen erneut zur Diskussion stellen, sofern neue technische Erkenntnisse keine Änderung erfordern.
 
 
-### NET48-Verpackungsdiagnose und Release-Signierung
+### NET48-Verpackung und Release-Signierung
 
 - CodeSigning ausschließlich beim tatsächlichen Release, nicht bei normalen CI-/Diagnose-Läufen. Signierverfahren und Schlüsselverwaltung sind noch festzulegen; nach Signierung Signatur und Funktion prüfen, dann SHA256-Prüfsummen der endgültigen Dateien erzeugen. Kein Zugriff auf Signierschlüssel in Test-Workflows.
-- ILRepack ist vorläufig nur ein manueller Verpackungsversuch, kein neuer Standard und kein Release-Gate. Siehe `docs/Workflows.md` und `docs/Pruefstatus.md`. Normaler NET48-/NET11-Build und fachliche Schnittstellen bleiben erhalten, bis eine bewusste Freigabe der Alternative erfolgt. Bibliotheken bleiben separat gepinnt; keine dauerhafte Sourcekopie oder unnötiger Fork. Der ILRepack-Pin gilt nur für das Build-Werkzeug. Die Diagnose darf keine Sicherheitswarnungen umgehen; erfolgreicher Funktionsvergleich ist kein Sicherheitsnachweis.
+- ILRepack ist nach erfolgreichem Diagnose-Lauf [50813357103](https://github.com/Delapro/DlpXRechnung/actions/runs/50813357103) und ausdrücklicher Entscheidung des Projektverantwortlichen das reguläre NET48-Verpackungsverfahren. `Build.ps1` ruft `build/Merge-Net48.ps1` auf; Merge, PE-Prüfung und Einzel-EXE-Tests sind Pflicht im regulären CI-Build. Keine Rückfalloption auf den entfernten DLL-Resolver. Der temporäre Diagnoseworkflow und dessen Vergleichsbuild sind entfernt. NET11 verwendet weiterhin normale Referenzen. Bibliotheken bleiben separat gepinnt; keine dauerhafte Sourcekopie oder unnötiger Fork. Der ILRepack-Pin gilt nur für das Build-Werkzeug. Die drei Lizenzressourcen bleiben erhalten. Sicherheitswarnungen unabhängig prüfen, nicht umgehen; ein erfolgreicher Funktionsvergleich ist kein Sicherheitsnachweis.

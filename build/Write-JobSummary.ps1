@@ -16,12 +16,11 @@ if ($ArtifactNames.Count -ne $ArtifactPaths.Count -or ($ArtifactUrls.Count -gt 0
 $lines = [Collections.Generic.List[string]]::new()
 $symbols = @{success='✅';failure='❌';cancelled='⛔';skipped='⏭️'}
 $meaning = @{
-    'net48-dist' = '📦 Einzelne NET48-EXE mit eingebetteten Lizenzinformationen'
+    'net48-dist' = '📦 Einzelne NET48-EXE (ILRepack) mit eingebetteten Lizenzinformationen'
     'xml-net48' = '🪟 Unter Windows erzeugte Testrechnungen und Manifest'
     'xml-net11.0' = '🐧 Unter Linux erzeugte Testrechnungen und Manifest'
     'validation-reports' = '📋 Mustang-/KoSIT-Prüfberichte beider Plattformen'
     'compatibility-reports' = '🔄 Berichte des zusätzlichen Tests mit aktuellen Validatoren'
-    'ilrepack-diagnostics' = '🧪 Vergleichs-XMLs, Prüfnachweise und Metadaten des ILRepack-Versuchs (kein Release)'
     'Release-Dateien' = '📦 EXE, ZIP-Pakete und SHA256-Prüfsummen für das Release'
 }
 # GitHub renders HTML tables in Markdown summaries. Keep the expandable
