@@ -65,16 +65,19 @@ jobs:
           XML_URL: ${{ steps.upload_xml.outputs.artifact-url }}
           DIST_URL: ${{ steps.upload_dist.outputs.artifact-url }}
         run: |
-          $names = @("xml-$env:FRAMEWORK")
-          $paths = @("TestResults/$env:FRAMEWORK")
-          $urls = @([string]$env:XML_URL)
+          $names = @()
+          $paths = @()
+          $urls = @()
           if ($env:FRAMEWORK -eq 'net48') {
             $names += 'net48-dist'
             $paths += 'dist'
             $urls += [string]$env:DIST_URL
           }
+          $names += "xml-$env:FRAMEWORK"
+          $paths += "TestResults/$env:FRAMEWORK"
+          $urls += [string]$env:XML_URL
           if (Test-Path ./build/Write-JobSummary.ps1) {
-            ./build/Write-JobSummary.ps1 -Title "🔒 Build und CLI-Tests: $env:FRAMEWORK" -Status $env:JOB_STATUS -Description 'Pflichtprüfung für ein Release. Bei einem Fehler den ersten fehlgeschlagenen Schritt öffnen.' -ArtifactNames $names -ArtifactPaths $paths -ArtifactUrls $urls
+            ./build/Write-JobSummary.ps1 -Title "🔒 Build und CLI-Tests: $env:FRAMEWORK" -Status $env:JOB_STATUS -Description 'Pflichtprüfung für ein Release.' -ArtifactNames $names -ArtifactPaths $paths -ArtifactUrls $urls
           } else {
             "## 🔒 Build $env:FRAMEWORK — $env:JOB_STATUS (Checkout/Dateien fehlen)" >> $env:GITHUB_STEP_SUMMARY
           }
@@ -226,7 +229,7 @@ jobs:
               "    $($item.Name) ($($item.Length) B)" >> $env:GITHUB_STEP_SUMMARY
             }
           }
-          @('```', '', '</details>', '', "[📚 Artefakt-Erklärung]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/$env:GITHUB_SHA/docs/Workflows.md#artefakte)") >> $env:GITHUB_STEP_SUMMARY
+          @('```', '', '</details>', '', "[📚 Workflow-Infos]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/$env:GITHUB_SHA/docs/Workflows.md#artefakte)") >> $env:GITHUB_STEP_SUMMARY
   summary:
     name: Workflow overview
     if: always()
@@ -256,7 +259,7 @@ jobs:
             ''
             'Übersprungene Veröffentlichung bei Branch-Push und übersprungener Kompatibilitätstest außerhalb des Zeitplans sind erwartbar.'
             ''
-            "[📚 Workflow-Übersicht und Bedeutung der Artefakte]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/$env:GITHUB_SHA/docs/Workflows.md#artefakte)"
+            "[📚 Workflow-Infos]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/$env:GITHUB_SHA/docs/Workflows.md#artefakte)"
             ''
             "[📦 Artefakte dieses Laufs]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID#artifacts) – tatsächliche Inhaltsbäume und Upload-Links stehen in den jeweiligen Job-Zusammenfassungen."
             ''

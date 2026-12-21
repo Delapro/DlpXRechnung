@@ -23,16 +23,30 @@ $meaning = @{
     'compatibility-reports' = '🔄 Berichte des zusätzlichen Tests mit aktuellen Validatoren'
     'Release-Dateien' = '📦 EXE, ZIP-Pakete und SHA256-Prüfsummen für das Release'
 }
-$lines.Add("## $Title")
-$lines.Add('')
-$lines.Add("**Status:** $($symbols[$Status]) $Status")
-$lines.Add('')
-if ($Description) { $lines.Add($Description); $lines.Add('') }
+# GitHub renders HTML tables in Markdown summaries. Keep the expandable
+# tree outside the table so it can use the full available width.
+function ConvertTo-SummaryHtml {
+    param([AllowEmptyString()][string]$Value)
+    [Net.WebUtility]::HtmlEncode($Value)
+}
 $repo = if ($env:GITHUB_REPOSITORY) { $env:GITHUB_REPOSITORY } else { 'Delapro/DlpXRechnung' }
 $server = if ($env:GITHUB_SERVER_URL) { $env:GITHUB_SERVER_URL } else { 'https://github.com' }
 $ref = if ($env:GITHUB_SHA) { $env:GITHUB_SHA } else { 'main' }
-$lines.Add("[📚 Workflow-Übersicht und Artefakt-Erklärung]($server/$repo/blob/$ref/docs/Workflows.md#artefakte)")
+$infoUrl = ConvertTo-SummaryHtml "$server/$repo/blob/$ref/docs/Workflows.md#artefakte"
+$infoLink = '<a href="{0}">📚 Workflow-Infos</a>' -f $infoUrl
+$lines.Add('<table>')
+$lines.Add('<tr>')
+$lines.Add(('<td><h2>{0}</h2></td>' -f (ConvertTo-SummaryHtml $Title)))
+$lines.Add(('<td><strong>Status:</strong> {0} {1}</td>' -f $symbols[$Status], $Status))
+if ($Description) { $lines.Add(('<td>{0}</td>' -f (ConvertTo-SummaryHtml $Description))) }
+$lines.Add("<td>$infoLink</td>")
+$lines.Add('</tr>')
+$lines.Add('</table>')
 $lines.Add('')
+if ($Status -eq 'failure') {
+    $lines.Add('Bei einem Fehler den ersten fehlgeschlagenen Schritt öffnen.')
+    $lines.Add('')
+}
 
 function Add-Tree {
     param([string]$Directory, [string]$Prefix = '')
@@ -54,12 +68,18 @@ for ($i=0; $i -lt $ArtifactNames.Count; $i++) {
     $name = $ArtifactNames[$i]
     $path = $ArtifactPaths[$i]
     $url = if ($ArtifactUrls.Count) { $ArtifactUrls[$i] } else { '' }
-    $lines.Add("### $name")
+    $lines.Add('<table>')
+    $lines.Add('<tr>')
+    $lines.Add(('<td><h3>{0}</h3></td>' -f (ConvertTo-SummaryHtml $name)))
+    $lines.Add(('<td>{0}</td>' -f (ConvertTo-SummaryHtml ([string]$meaning[$name]))))
+    if ($url) {
+        $lines.Add(('<td><a href="{0}">⬇️ Artefakt öffnen</a></td>' -f (ConvertTo-SummaryHtml $url)))
+    } elseif ($env:GITHUB_ACTIONS -and $name -ne 'Release-Dateien') {
+        $lines.Add('<td>Kein Upload-Link vorhanden (Upload fehlgeschlagen oder übersprungen).</td>')
+    }
+    $lines.Add('</tr>')
+    $lines.Add('</table>')
     $lines.Add('')
-    $lines.Add([string]$meaning[$name])
-    $lines.Add('')
-    if ($url) { $lines.Add("[⬇️ Artefakt öffnen]($url)"); $lines.Add('') }
-    elseif ($env:GITHUB_ACTIONS -and $name -ne 'Release-Dateien') { $lines.Add('Kein Upload-Link vorhanden (Upload fehlgeschlagen oder übersprungen).'); $lines.Add('') }
     if (-not (Test-Path -LiteralPath $path)) { $lines.Add('Keine Dateien erzeugt.'); $lines.Add(''); continue }
     $count = @(Get-ChildItem -LiteralPath $path -File -Recurse).Count
     $lines.Add('<details>')

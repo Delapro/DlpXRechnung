@@ -52,3 +52,10 @@ Auf Wunsch des Projektverantwortlichen werden die beiden Python-Tests vollständ
 Eigene Workflows erhalten Job-Zusammenfassungen, dynamische Artefaktbäume, direkte Upload-Links, Validierungszahlen und einen abschließenden CI-Übersichtsjob; die Erklärung steht in `docs/Workflows.md`. Keine Änderungen an C#-Source, Fixture, Validatoren, Versionspins, Release-Gates oder PDF-Verarbeitung. Die AGENTS.md dokumentiert die dauerhaften Vorgaben zu PowerShell und Zusammenfassungen; keine temporären lokalen Git-Pfade darin.
 
 Prüfstatus dieser Änderung: statischer Abgleich der alten/neuen Testfälle, YAML-Parsing, Patch-/ZIP-Prüfung und Kontrolle der unveränderten C#-Dateien. Kein `pwsh` oder `dotnet` in der Erstellungsumgebung, daher keine tatsächliche PowerShell-Ausführung, C#-Kompilierung oder neue GitHub-CI/Validierung nach der Migration. Nächster Schritt: beide Runner erneut ausführen, insbesondere CLI-Test, Comparator-Regressionsfälle, Validierung und Darstellung der Job-Summaries kontrollieren. Kein Release-Tag allein auf Grundlage des alten grünen Laufs.
+
+
+## Kompakte CI-Job-Zusammenfassungen
+
+Der Projektverantwortliche hat eine gerenderte NET48-Zusammenfassung mit Status `success`, dem Distributionsartefakt (4 Dateien) und `xml-net48` (12 Dateien) gezeigt. Dies belegt die Darstellung dieses Jobs nach der PowerShell-Migration; daraus allein lässt sich kein vollständiger erfolgreicher CI-/Validierungslauf ableiten.
+
+Auf Wunsch: Kopfzeile und Artefakt-Kurzinfos in kompakten HTML-Tabellen, Verzeichnisbäume weiterhin separat und aufklappbar, `net48-dist` zuerst, CI-Dokumentationslinks einheitlich `Workflow-Infos`. Keine Änderungen an Testfällen, Build-/Validierungslogik, Artefakt-Uploads oder Release-Gates. YAML und Diff statisch geprüft; tatsächliche PowerShell-Ausführung und GitHub-Darstellung der neuen Fassung noch zu prüfen. Grundlage ist die zuletzt gelieferte PowerShell-/Summary-Fassung (Remote-Dateien waren nicht abrufbar).
