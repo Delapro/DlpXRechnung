@@ -37,6 +37,8 @@ Relevante Skripte und Konfigurationen: [Build.ps1](../Build.ps1), [Prepare-Vendo
 
 Die offiziellen XML-Validatoren laufen ausschließlich unter Windows, prüfen aber auch die unter Linux erzeugten Dateien. Die EXE selbst benötigt keine Validatoren, Java oder PowerShell. PDF-Verarbeitung und PDF/A-Prüfung gehören nicht zu diesem Repository.
 
+Die Mock-CLI-Fälle werden im vorhandenen `SmokeTest.ps1` auf beiden Zielframeworks geprüft (Freigabe, Syntax, Exitcodes, Eingabeprüfung, UTF-8, Logging, Zielerhaltung und normaler Aufruf trotz gesetzter Freigabe). Mock-Dateien bleiben im temporären Testarbeitsverzeichnis und werden nicht in `manifest.json` aufgenommen. Der Katalog der 21 echten Rechnungsvarianten bleibt unverändert und geht weiterhin vollständig in Vergleich und Validatoren ein. Die Mock-Freigabe wird ausschließlich während des Testblocks gesetzt und anschließend wiederhergestellt. Keine Workflow- oder Release-Gate-Änderung.
+
 ## Artefakte
 
 Die Artefakte eines CI-Laufs sind unter dessen **Summary**-Seite erreichbar. Für DeLaPro braucht man für einen praktischen Test nur `net48-dist`. Ein Release ist davon getrennt und wird weiterhin erst bei einem gültigen Tag erstellt.

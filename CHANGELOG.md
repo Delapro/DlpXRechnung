@@ -1,6 +1,7 @@
 # Changelog
 
 ## 1.0.2 (CI candidate)
+- Add opt-in integration-test mock mode in the same executable (`--mock`, process gate `DLPXRECHNUNG_ALLOW_MOCK=1`, optional `--mock-exitcode 0/2/3/4/5`). Reuse secure transfer checks, atomic output and logging; simulated errors preserve the target, successful mocks write a non-invoice marker XML. Add smoke tests for both frameworks; normal conversion and release validation unchanged.
 - Map current AVX PaymentTerms to BT-20 alongside the existing discount terms; map flagged document allowances to BG-20 without changing transferred invoice totals. Verify serialized allowances and payment text. Add positive and negative regression cases to both target-framework smoke tests.
 - Manual PowerShell 7.4+ repository-context export for chat handovers, including working-tree changes, Git status, diff statistics and recent commit subjects. No generated absolute repository-path field in the ZIP; no CI or release integration.
 - NET48 packaging now uses pinned ILRepack 2.0.48 after normal assembly compilation. Removed the custom embedded-DLL resolver and temporary diagnostic workflow. Validate metadata and run all smoke tests against the merged executable before distribution. NET11 and invoice mapping unchanged.

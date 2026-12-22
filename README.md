@@ -43,6 +43,8 @@ Linux (mit .NET 11): `dotnet DlpXRechnung.dll /tmp/beleg.transfer.xml /tmp/beleg
 | `--verbose` | Zusätzliche Konsolenausgabe |
 | `--quiet` | Keine Erfolgsausgabe, nicht mit debug/verbose kombinieren |
 | `--log-file PATH` | Explizite UTF-8-Logdatei, auch ohne debug |
+| `--mock` | Integrationstest ohne CII-Erzeugung, nur mit Prozessfreigabe `DLPXRECHNUNG_ALLOW_MOCK=1` |
+| `--mock-exitcode N` | Nur mit `--mock`: 0, 2, 3, 4 oder 5 simulieren |
 | `--` | Ende der Optionen |
 
 Die erste Zeile der Hilfe, Versionsausgabe, Lizenzbefehle und normalen Konvertierung identifiziert den Build, z. B. `DlpXRechnung 1.0.2 [net48] (Computerhof v18.3.0)` bzw. `DlpXRechnung 1.0.2 [net11.0] (Computerhof v18.3.0)`. Das Zielframework stammt aus den beim Build erzeugten Assembly-Metadaten, nicht aus der installierten CLR-Version. Fehler und alle optionalen Logeinträge enthalten dieselbe Kennung. `--quiet` unterdrückt weiterhin die reguläre stdout-Ausgabe. Die Debug-Startmeldung nennt zusätzlich die CLR-Version.
@@ -52,6 +54,10 @@ Die drei Lizenzdateien liegen vollständig in der Anwendung als Ressourcen vor. 
 Ohne Debug oder expliziten Logpfad wird keine Logdatei erstellt. Fehler gehen an stderr; Logeinträge enthalten Status, aber keine Rechnungsdaten. stdout/stderr und Log sind UTF-8. `PrnDrv.LOG` bleibt unberührt. Eingabe-XML wird gemäß Encoding-Deklaration gelesen (UTF-8 und Windows-1252); Ausgabe UTF-8. Veraltete Slash-Schalter einschließlich `/?` werden nicht unterstützt. Beide Positionsparameter bleiben kompatibel mit dem bisherigen DeLaPro-Aufruf. Dateiersetzung erfolgt über eine temporäre Datei im Zielverzeichnis; eine vorhandene Zieldatei bleibt bei Generatorfehlern erhalten. Keine DTD oder externen Entitäten.
 
 Exitcodes: 0 OK, 2 Kommandozeile, 3 Rechnungsdaten/Optionen/XML, 4 Datei-/I/O-Fehler, 5 sonstiger Generatorfehler.
+
+## Mock-Modus für DelaproAutomate
+
+Nur in einer isolierten Testumgebung: `DlpXRechnung.exe "Beleg.transfer.xml" "Beleg.xml" --mock` oder zusätzlich `--mock-exitcode 5`. Voraussetzung ist `DLPXRECHNUNG_ALLOW_MOCK=1` in der Prozessumgebung. Die Variable allein aktiviert keinen Mock. Ohne Freigabe wird der Aufruf mit Exitcode 2 abgelehnt. Die Eingabe wird grundlegend geprüft, aber keine fachliche Rechnung erzeugt. Bei Erfolg entsteht ausschließlich eine UTF-8-Test-XML mit Wurzel `DlpXRechnungMock`; bei simuliertem Fehler bleibt das Ziel unverändert. Warnung auf stderr auch bei `--quiet`, optionales Log wie bisher. Keine produktive Verwendung, keine Einbettung oder Weitergabe der Mock-XML als Rechnung. Details, unterstützte Exitcodes, Prüfumfang und Prozessfreigabe siehe [Mock-Schnittstelle](docs/TransferFormat.md#mock-modus-für-delaproautomate-ausschließlich-integrationstests). Normale Aufrufe und Release-Prüfungen bleiben unverändert.
 
 ## Formate
 

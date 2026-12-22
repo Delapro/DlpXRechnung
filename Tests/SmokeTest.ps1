@@ -145,7 +145,7 @@ try {
     Copy-Item -LiteralPath $fixture -Destination (Join-Path $work 'sample.transfer.xml')
     $helpText = (Invoke-Cli -Expected 0).StdOut
     Assert-Test ($helpText.StartsWith($identity, [StringComparison]::Ordinal)) 'Help: wrong build identity'
-    Assert-Test ($helpText.Contains('--help') -and $helpText.Contains('--log-file') -and $helpText.Contains('--export-licenses')) 'Help incomplete'
+    Assert-Test ($helpText.Contains('--help') -and $helpText.Contains('--log-file') -and $helpText.Contains('--export-licenses') -and $helpText.Contains('--mock') -and $helpText.Contains('--mock-exitcode') -and $helpText.Contains('DLPXRECHNUNG_ALLOW_MOCK')) 'Help incomplete'
     foreach ($arg in @('--help','-h')) { Assert-Test ((Invoke-Cli 0 @($arg)).StdOut -ceq $helpText) "Help differs: $arg" }
     Assert-Test ((Invoke-Cli 0 @('--version')).StdOut.Trim() -ceq $identity) 'Wrong version or target framework'
     $beforeDisplay = @(Get-ChildItem -LiteralPath $work -Force).Count
@@ -207,6 +207,81 @@ try {
     Invoke-Cli 3 @('malformed.xml','bad.xml') | Out-Null
     [IO.File]::WriteAllText((Join-Path $work 'xxe.xml'), '<!DOCTYPE x [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><x>&xxe;</x>', $utf8)
     Invoke-Cli 3 @('xxe.xml','bad.xml') | Out-Null
+    # Mock tests use isolated work files, never the invoice manifest or validator inputs.
+    $previousMock = [Environment]::GetEnvironmentVariable('DLPXRECHNUNG_ALLOW_MOCK', 'Process')
+    try {
+        $mockInput = Join-Path $work 'sample.transfer.xml'
+        $mockOutput = Join-Path $work 'mock.xml'
+        $mockLog = Join-Path $work 'mock.log'
+        [Environment]::SetEnvironmentVariable('DLPXRECHNUNG_ALLOW_MOCK', $null, 'Process')
+        $denied = Invoke-Cli 2 @($mockInput,$mockOutput,'--mock','--log-file',$mockLog)
+        Assert-Test ($denied.StdErr.Contains('MOCK') -and $denied.StdErr.Contains('DLPXRECHNUNG_ALLOW_MOCK')) 'Mock gate not reported'
+        Assert-Test (-not (Test-Path -LiteralPath $mockOutput)) 'Denied mock wrote output'
+        [Environment]::SetEnvironmentVariable('DLPXRECHNUNG_ALLOW_MOCK', 'true', 'Process')
+        Invoke-Cli 2 @($mockInput,$mockOutput,'--mock') | Out-Null
+        Assert-Test (-not (Test-Path -LiteralPath $mockOutput)) 'Invalid mock gate wrote output'
+        [Environment]::SetEnvironmentVariable('DLPXRECHNUNG_ALLOW_MOCK', '1', 'Process')
+        foreach ($invalid in @(
+            ,@('--mock-exitcode','5')
+            ,@('--mock','--mock-exitcode')
+            ,@('--mock','--mock-exitcode','1')
+            ,@('--mock','--mock-exitcode','6')
+            ,@('--mock','--mock-exitcode','-1')
+            ,@('--mock','--mock-exitcode','abc')
+            ,@('--mock','--mock-exitcode','5','--mock-exitcode','0')
+        )) {
+            Invoke-Cli 2 (@($mockInput,$mockOutput) + $invalid) | Out-Null
+            Assert-Test (-not (Test-Path -LiteralPath $mockOutput)) 'Invalid mock options wrote output'
+        }
+        foreach ($code in @(2,3,4,5)) {
+            $failed = Invoke-Cli $code @($mockInput,$mockOutput,'--mock','--mock-exitcode',"$code",'--log-file',$mockLog)
+            Assert-Test ($failed.StdErr.Contains("FEHLER $code") -and $failed.StdErr.Contains('simulierter Fehler')) 'Simulated error not identified'
+            Assert-Test (-not (Test-Path -LiteralPath $mockOutput)) 'Simulated error created output'
+        }
+        $wrongRoot = Join-Path $work 'mock-wrong-root.xml'
+        [IO.File]::WriteAllText($wrongRoot, '<wrong version="1.0"/>', $utf8)
+        $missingSection = Join-Path $work 'mock-missing-section.xml'
+        [IO.File]::WriteAllText($missingSection, '<DelaproInvoiceTransfer version="1.0"><ExportSettings/></DelaproInvoiceTransfer>', $utf8)
+        foreach ($badInput in @('malformed.xml','xxe.xml',$wrongRoot,$missingSection,(New-Variant mock_bad_settings @{'ExportSettings/Format'='INVALID'}),(New-Variant mock_bad_date @{'Head/InvoiceDate'='invalid'}))) {
+            Invoke-Cli 3 @($badInput,$mockOutput,'--mock','--mock-exitcode','5') | Out-Null
+            Assert-Test (-not (Test-Path -LiteralPath $mockOutput)) 'Invalid input wrote mock output'
+        }
+        Invoke-Cli 4 @('missing.xml',$mockOutput,'--mock','--mock-exitcode','5') | Out-Null
+        Assert-Test (-not (Test-Path -LiteralPath $mockOutput)) 'Missing input wrote mock output'
+        $success = Invoke-Cli 0 @($mockInput,$mockOutput,'--mock','--log-file',$mockLog)
+        Assert-Test ($success.StdOut.Contains('MOCK: OK') -and $success.StdErr.Contains('MOCK:')) 'Mock success not identified'
+        $mockBytes = [IO.File]::ReadAllBytes($mockOutput)
+        $mockText = Read-StrictUtf8 $mockBytes
+        $mockDoc = Read-TestXml $mockOutput
+        Assert-Test ($mockDoc.DocumentElement.Name -ceq 'DlpXRechnungMock' -and $mockDoc.DocumentElement.GetAttribute('mock') -ceq 'true' -and $mockDoc.DocumentElement.GetAttribute('version') -ceq '1.0') 'Wrong mock XML marker'
+        Assert-Test ($mockDoc.DocumentElement.ChildNodes.Count -eq 0 -and -not $mockText.Contains('CrossIndustryInvoice')) 'Mock contains unexpected invoice data'
+        # A sentinel detects overwrite even when output generation would be deterministic.
+        [IO.File]::WriteAllText($mockOutput, 'existing target', $utf8)
+        foreach ($code in @(2,3,4,5)) {
+            Invoke-Cli $code @($mockInput,$mockOutput,'--mock','--mock-exitcode',"$code") | Out-Null
+            Assert-Test ([IO.File]::ReadAllText($mockOutput) -ceq 'existing target') 'Simulated error changed existing output'
+        }
+        Invoke-Cli 3 @('malformed.xml',$mockOutput,'--mock') | Out-Null
+        Assert-Test ([IO.File]::ReadAllText($mockOutput) -ceq 'existing target') 'Invalid mock input changed existing output'
+        # Explicit 0, UTF-8 input, quiet and replacement; deliberately invalid business totals
+        # must not invoke the productive mapper (basic mock checks only).
+        $basic = New-Variant mock_basic @{'Totals/GrossAmount'='108';'Seller/Name'='Name'}
+        $quietMock = Invoke-Cli 0 @($basic,$mockOutput,'--mock','--mock-exitcode','0','--quiet','--log-file',$mockLog)
+        Assert-Test ($quietMock.StdOut -ceq '' -and $quietMock.StdErr.Contains('MOCK:')) 'Mock quiet mode did not warn on stderr'
+        Assert-Test ([Convert]::ToBase64String([IO.File]::ReadAllBytes($mockOutput)) -ceq [Convert]::ToBase64String($mockBytes)) 'Mock output contains unexpected data or failed to replace target'
+        $mockLogText = Read-StrictUtf8 ([IO.File]::ReadAllBytes($mockLog))
+        Assert-Test ($mockLogText.Contains($identity) -and $mockLogText.Contains('MOCK:') -and $mockLogText.Contains('MOCK: simulierter Exitcode 5') -and $mockLogText.Contains('FEHLER 5') -and $mockLogText.Contains('MOCK: OK')) 'Mock log incomplete'
+        Invoke-Cli 4 @($mockInput,(Join-Path $work 'missing-directory/mock.xml'),'--mock') | Out-Null
+        # Even with the gate set, the ordinary call must produce real CII and reject invalid totals.
+        $normal = Join-Path $work 'mock-gate-normal.xml'
+        $normalRun = Invoke-Cli 0 @($mockInput,$normal)
+        Assert-Test ((Read-TestXml $normal).DocumentElement.LocalName -ceq 'CrossIndustryInvoice' -and -not $normalRun.StdErr.Contains('MOCK:')) 'Gate alone enabled mock'
+        Invoke-Cli 3 @($basic,$normal) | Out-Null
+        [Environment]::SetEnvironmentVariable('DLPXRECHNUNG_ALLOW_MOCK', $null, 'Process')
+        $before = [Convert]::ToBase64String([IO.File]::ReadAllBytes($mockOutput))
+        Invoke-Cli 2 @($mockInput,$mockOutput,'--mock') | Out-Null
+        Assert-Test ([Convert]::ToBase64String([IO.File]::ReadAllBytes($mockOutput)) -ceq $before) 'Denied mock changed existing output'
+    } finally { [Environment]::SetEnvironmentVariable('DLPXRECHNUNG_ALLOW_MOCK', $previousMock, 'Process') }
     $sample = Write-TestInvoice -Name sample -Source (Join-Path $work 'sample.transfer.xml') -Extra @('--debug')
     $log = [IO.File]::ReadAllBytes((Join-Path $work 'DlpXRechnung.log'))
     Assert-Test (-not (Test-Utf8Bom $log)) 'UTF-8 log contains a BOM'

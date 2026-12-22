@@ -18,6 +18,48 @@ Profilparameter: EN16931, EXTENDED oder XRECHNUNG entsprechend der aufgelösten 
 
 Grenze der vorhandenen Skripte: EMBDXREC.PS1 setzt fest `ZugferdVersion::FacturX`, Dateiname `factur-x.xml` bzw. `xrechnung.xml` und den übergebenen Konformitätslevel. Die Standardversion wird nicht übergeben. Die EXE erlaubt weiterhin die XML-Writer-Versionen 2.0 und 2.3; daraus folgt keine garantierte Konformität der jeweiligen fertigen Hybrid-PDF. Insbesondere 2.0 und die Zuordnung von XRECHNUNG-Profil/Metadaten müssen mit der konkreten Syncfusion-Version und passenden Validatoren geprüft werden. Keine Änderung der Skripte in diesem Projekt.
 
+### Mock-Modus für DelaproAutomate (ausschließlich Integrationstests)
+
+Dieselbe EXE/DLL enthält den produktiven Konverter und den optionalen Mock. Nur die Kombination aus explizitem `--mock` und der exakt auf `1` gesetzten Prozessumgebungsvariable `DLPXRECHNUNG_ALLOW_MOCK` erlaubt den Mock. Ohne Freigabe: Exitcode 2, keine Änderung der Ziel-XML. Die Variable allein aktiviert keinen Mock. Nicht dauerhaft im Benutzer-/Systemprofil setzen, nicht in produktiven Aufrufen oder mit realen Rechnungsdaten verwenden. Die Freigabe ist ein Schutz vor versehentlicher Nutzung, keine Authentifizierung oder Sicherheitsgrenze gegenüber einem absichtlich handelnden Aufrufer.
+
+```powershell
+# Ausschließlich im isolierten Testarbeitsverzeichnis ausführen
+$oldMock = [Environment]::GetEnvironmentVariable('DLPXRECHNUNG_ALLOW_MOCK', 'Process')
+try {
+    $env:DLPXRECHNUNG_ALLOW_MOCK = '1'
+    & .\DlpXRechnung.exe 'Beleg.transfer.xml' 'Beleg.xml' --mock
+    $mockResult = $LASTEXITCODE
+    & .\DlpXRechnung.exe 'Beleg.transfer.xml' 'Beleg.xml' --mock --mock-exitcode 5
+    $errorResult = $LASTEXITCODE
+} finally {
+    [Environment]::SetEnvironmentVariable('DLPXRECHNUNG_ALLOW_MOCK', $oldMock, 'Process')
+}
+# Ergebnisse: $mockResult und $errorResult prüfen
+```
+
+NET11: dieselben Optionen mit `dotnet DlpXRechnung.dll`. DelaproAutomate soll die Freigabe nach Möglichkeit direkt in der Umgebung des Test-Kindprozesses setzen (bzw. in der Test-DeLaPro-Instanz, wenn diese die EXE startet). `--mock` wird nur durch den ausdrücklich aktivierten Testpfad des Aufrufers angehängt. Eine Freigabe darf nicht in eine produktive Konfiguration übernommen werden.
+
+| `--mock-exitcode N` | Bedeutung |
+|---|---|
+| 0 (Standard, auch explizit zulässig) | Erfolg, minimale Mock-XML erzeugen |
+| 2 | Simulierter Kommandozeilenfehler |
+| 3 | Simulierter Daten-/XML-/ExportSettings-Fehler |
+| 4 | Simulierter Datei-/I/O-Fehler |
+| 5 | Simulierter Generatorfehler |
+
+Die Option ist ausschließlich mit `--mock` erlaubt, höchstens einmal. Andere Werte (einschließlich 1), fehlende oder nichtnumerische Werte führen zu Exitcode 2. Die vorhandenen Dateipfad-, Options- und Logregeln gelten unverändert. Nach Freigabe wird die Eingabe mit `Transfer.Load` (sicherer XML-Reader, Encoding, Wurzel/Version), `ExportSettings.Read` (unterstützte Optionen) sowie `Transfer.Section`, `Required` und `Date` geprüft: genau je ein Abschnitt Head, Seller, Buyer, Payment, Totals, Taxes und Lines, Rechnungsnummer und gültiges Rechnungsdatum, mindestens ein Line-Element und keine anderen Kindelemente in Lines. Keine vollständige Pflichtfeld-, Summen-, Bankdaten- oder fachliche Validierung. Patient/Meta werden nicht ausgewertet. Reale CLI-/Eingabe-/Logfehler gehen einer Fehlersimulation vor; bei nicht lesbarer Eingabe gilt z.B. 4 statt eines angeforderten 5. Bei einem simulierten Fehler erfolgt bewusst kein Schreibversuch auf das Ausgabeziel (auch keine Prüfung seiner Schreibbarkeit). Bei Erfolg gelten die reguläre temporäre Dateierzeugung und atomare Ersetzung; reale I/O-Fehler werden wie bisher gemeldet.
+
+Erfolgsausgabe (UTF-8 ohne BOM, XML-Deklaration, keine Rechnungsdaten):
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<DlpXRechnungMock version="1.0" mock="true" />
+```
+
+Diese XML ist **keine E-Rechnung**, darf nicht versendet, in produktive PDFs eingebettet oder in produktive Archive übernommen werden. Bei jedem simulierten Fehler bleibt eine vorhandene Ziel-XML bytegleich erhalten; eine fehlende wird nicht erzeugt. Deshalb zuerst den Exitcode prüfen und niemals allein aus Existenz oder Größe einer alten Datei Erfolg ableiten. Für Fehlerpfadtests ein separates Testziel verwenden und je nach Testfall vor dem Aufruf entfernen oder bewusst als Sentinel anlegen. Bei Mock-Erfolg zusätzlich das Wurzelelement prüfen. Die Warnung `MOCK:` erscheint auf stderr auch mit `--quiet`; reguläre Erfolgsausgabe auf stdout bleibt bei `--quiet` unterdrückt. `--debug`/`--log-file` verwenden das bestehende UTF-8-Log mit Mock-Kennung, simuliertem Exitcode bzw. Erfolg, ohne Rechnungsdaten. Ohne Logoption kein Logfile. Der produktive Aufruf ohne `--mock` bleibt unverändert.
+
+Mock-XMLs sind ausschließlich temporäre Testdateien; sie gehen nicht in das Rechnungsmanifest, den plattformübergreifenden CII-Vergleich oder die offiziellen Validatoren ein. Die echten Rechnungsvarianten und sämtliche CI-/Release-Gates bleiben Pflicht. Weitergehende Validierung (Mustang, KoSIT, veraPDF) bleibt Aufgabe der bestehenden CI bzw. nachgelagerter Module und DelaproAutomate. Kein `--validate`-Modus und keine PDF-Verarbeitung in der EXE.
+
 ## 4. Unterstützte ExportSettings
 
 | Format | Profil | Version | Regelwerk |

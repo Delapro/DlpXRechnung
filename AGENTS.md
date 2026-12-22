@@ -67,6 +67,8 @@ Die zwei Positionsargumente sind die bestehende DeLaPro-Anbindung. Keine Änderu
 | `--verbose` | Erweiterte Konsolenausgabe |
 | `--quiet` | Keine Erfolgsausgabe; nicht mit debug/verbose kombinieren |
 | `--log-file PATH` | Optionale eigenständige UTF-8-Logdatei |
+| `--mock` | Nur Integrationstest; zusätzlich Prozessfreigabe `DLPXRECHNUNG_ALLOW_MOCK=1` erforderlich |
+| `--mock-exitcode N` | Nur mit `--mock`: 0 (Standard), 2, 3, 4, 5; bei simuliertem Fehler kein Schreibzugriff auf Ziel-XML |
 | `--` | Ende der Optionen |
 
 Die Build-Kennung (`DlpXRechnung VERSION [net48]` bzw. `[net11.0]` plus Bibliotheksversion) muss aus dem tatsächlichen Build-Zielframework stammen und in Hilfe, Versionsanzeige, normaler Konsolenausgabe, Fehlern und optionalen UTF-8-Logs sichtbar sein. Nicht das installierte Laufzeitframework mit dem kompilierten Zielframework verwechseln. `--quiet` bleibt ohne Erfolgsausgabe. Lizenzbefehle sind eigenständige Modi ohne Rechnungsdateien.
@@ -74,6 +76,8 @@ Die Build-Kennung (`DlpXRechnung VERSION [net48]` bzw. `[net11.0]` plus Biblioth
 Nur übliche Bindestrichoptionen. **Kein `/?`, `/xml`, `/DEBUG` oder sonstiger Slash-Alias** in der EXE. Absolute Linux-Pfade dürfen nicht als Optionen fehlinterpretiert werden. Der separate `/DEBUG`-Schalter der DeLaPro-BAT bleibt davon unberührt.
 
 Exitcodes gemäß aktuellem `Cli.cs`: 0 = Erfolg; 2 = Kommandozeilenfehler; 3 = Daten-, XML- oder ExportSettings-Fehler; 4 = Datei-/I/O-Fehler; 5 = sonstiger Generatorfehler. Keine Änderung dieser Zuordnung ohne Prüfung der Aufrufer und Tests. Die ältere Idee eines allgemeinen Exitcodes 1 ist nicht Bestandteil des aktuellen Vertrags. Bei der vorgesehenen DeLaPro-Anbindung das Ergebnis von `SwapRunEXE()` und das Vorhandensein/die Größe der XML prüfen; die tatsächliche Auswertung der numerischen Exitcodes ist anhand des aktuellen xHarbour-Aufrufers zu verifizieren. Textausgaben sind keine maschinenlesbare Rückantwort an DeLaPro.
+
+**Mock-Ausnahme für DelaproAutomate (22.12.2026):** Dieselbe EXE/DLL; nur explizites `--mock` zusammen mit der exakt auf `1` gesetzten Prozessvariable erlaubt den Testmodus. Kein CII-Generator, keine fachliche Validierung. Sichere Transfer-/ExportSettings-/Strukturprüfung zuerst, reale Eingabefehler vor Simulation. Erfolg schreibt atomar die rechnungsdatenfreie XML `DlpXRechnungMock`, bei simuliertem Fehler bestehendes Ziel erhalten. Deutliche Mock-Warnung auch bei `--quiet` auf stderr und Kennung im optionalen Log. Keine produktive Verwendung, keine dauerhafte systemweite Freigabe. Schnittstelle und Aufruferpflichten siehe [TransferFormat.md](docs/TransferFormat.md#mock-modus-für-delaproautomate-ausschließlich-integrationstests). Normale Konvertierung, Validatoren und Release-Gates nicht abschwächen; Mock-XMLs niemals in das Rechnungsmanifest übernehmen.
 
 ## 5. Zeichensätze, Logging und Datensicherheit
 
