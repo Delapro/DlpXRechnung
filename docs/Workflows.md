@@ -1,6 +1,6 @@
 # ⚙️ GitHub Actions – Workflow-Übersicht
 
-Stand der Konfiguration: 21.12.2026, ILRepack als reguläre NET48-Verpackung; kompakte Job-Zusammenfassungen. Diese Seite erklärt die Aufgaben und Abhängigkeiten, nicht den jeweils aktuellen Erfolg eines Laufs. Aktuelle Ergebnisse: [GitHub Actions](https://github.com/Delapro/DlpXRechnung/actions) und [Prüfstatus](Pruefstatus.md).
+Stand der Konfiguration: 21.12.2026, Testkatalog ergänzt am 22.12.2026; ILRepack als reguläre NET48-Verpackung; kompakte Job-Zusammenfassungen. Diese Seite erklärt die Aufgaben und Abhängigkeiten, nicht den jeweils aktuellen Erfolg eines Laufs. Aktuelle Ergebnisse: [GitHub Actions](https://github.com/Delapro/DlpXRechnung/actions) und [Prüfstatus](Pruefstatus.md).
 
 ## 🧭 Schnellübersicht
 
@@ -46,8 +46,8 @@ Die Artefakte eines CI-Laufs sind unter dessen **Summary**-Seite erreichbar. Fü
 | 📦 `net48-dist` | Nur die mit ILRepack zusammengeführte `DlpXRechnung.exe`; vollständige Lizenztexte in der EXE eingebettet | Produktive Anwendung für DeLaPro (getesteter CI-Build, noch keine fachliche Produktivfreigabe). Lizenzanzeige mit `--licenses`, Dateiexport mit `--export-licenses [PATH]`. |
 | 🧪 `DlpXRechnung.exe` | Optionaler temporärer Direktupload ohne ZIP (`archive: false`), nur NET48 außerhalb von Tags; exakt dieselbe Datei wie in `net48-dist` | Vergleich der Verpackungsform; kein Release-Artefakt und kein zusätzliches Release-Gate. SHA256 der EXE in der Build-Summary. Sicherheitswarnungen nicht umgehen. |
 | 📋 `validation-reports` | `summary.json` sowie Mustang-/KoSIT-Prüfberichte beider Plattformen | Nachweis der Validierung der Testrechnungen; bei Fehlern ggf. unvollständig |
-| 🐧 `xml-net11.0` | Unter Linux erzeugte Testrechnungen (derzeit 11 XMLs) und `manifest.json` | Nachweis der plattformunabhängigen Funktion, Vergleichs- und Validierungseingabe |
-| 🪟 `xml-net48` | Unter Windows erzeugte Testrechnungen (derzeit 11 XMLs) und `manifest.json` | Nachweis der Funktion unter NET48, Vergleichs- und Validierungseingabe |
+| 🐧 `xml-net11.0` | Unter Linux erzeugte Testrechnungen (im neuen Testkatalog 21 XMLs) und `manifest.json` | Nachweis der plattformunabhängigen Funktion, Vergleichs- und Validierungseingabe |
+| 🪟 `xml-net48` | Unter Windows erzeugte Testrechnungen (im neuen Testkatalog 21 XMLs) und `manifest.json` | Nachweis der Funktion unter NET48, Vergleichs- und Validierungseingabe |
 | 🔄 `compatibility-reports` | Berichte des Zeitplan-Jobs mit aktuellen Validatoren | Zusätzlicher Kompatibilitätsnachweis, kein Release-Gate |
 
 Die SHA256-Angabe neben einem GitHub-Artefakt betrifft den Upload, nicht die fachliche Gleichheit der XMLs. Unterschiedliche ZIP-Größen oder Prüfsummen sind möglich, auch wenn der XML-Vergleich erfolgreich ist.

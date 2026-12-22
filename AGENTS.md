@@ -73,7 +73,7 @@ Die Build-Kennung (`DlpXRechnung VERSION [net48]` bzw. `[net11.0]` plus Biblioth
 
 Nur übliche Bindestrichoptionen. **Kein `/?`, `/xml`, `/DEBUG` oder sonstiger Slash-Alias** in der EXE. Absolute Linux-Pfade dürfen nicht als Optionen fehlinterpretiert werden. Der separate `/DEBUG`-Schalter der DeLaPro-BAT bleibt davon unberührt.
 
-Exitcodes gemäß aktuellem `Cli.cs`: 0 = Erfolg; 2 = Kommandozeilenfehler; 3 = Daten-, XML- oder ExportSettings-Fehler; 4 = Datei-/I/O-Fehler; 5 = sonstiger Generatorfehler. Keine Änderung dieser Zuordnung ohne Prüfung der Aufrufer und Tests. Die ältere Idee eines allgemeinen Exitcodes 1 ist nicht Bestandteil des aktuellen Vertrags. DeLaPro prüft das Ergebnis von `SwapRunEXE()` und das Vorhandensein/die Größe der XML; die genaue Auswertung der numerischen Exitcodes ist bei Änderungen am xHarbour-Aufrufer zu verifizieren. Textausgaben sind keine maschinenlesbare Rückantwort an DeLaPro.
+Exitcodes gemäß aktuellem `Cli.cs`: 0 = Erfolg; 2 = Kommandozeilenfehler; 3 = Daten-, XML- oder ExportSettings-Fehler; 4 = Datei-/I/O-Fehler; 5 = sonstiger Generatorfehler. Keine Änderung dieser Zuordnung ohne Prüfung der Aufrufer und Tests. Die ältere Idee eines allgemeinen Exitcodes 1 ist nicht Bestandteil des aktuellen Vertrags. Bei der vorgesehenen DeLaPro-Anbindung das Ergebnis von `SwapRunEXE()` und das Vorhandensein/die Größe der XML prüfen; die tatsächliche Auswertung der numerischen Exitcodes ist anhand des aktuellen xHarbour-Aufrufers zu verifizieren. Textausgaben sind keine maschinenlesbare Rückantwort an DeLaPro.
 
 ## 5. Zeichensätze, Logging und Datensicherheit
 
@@ -85,7 +85,7 @@ Exitcodes gemäß aktuellem `Cli.cs`: 0 = Erfolg; 2 = Kommandozeilenfehler; 3 = 
 
 ## 6. Schnittstelle zu DeLaPro / AVX_MAIN
 
-Vertrag: `DelaproInvoiceTransfer version="1.0"`, siehe `docs/TransferFormat.md` und `Tests/sample.transfer.xml`. Maßgebliche xHarbour-Referenz ist der tatsächliche aktuelle DeLaPro-Source, nicht eine allgemeine ZUGFeRD-Beispielrechnung. Ursprüngliche Bezugsbasis: Dezember-Branch vom 20.12.2026 und darauf integrierter E-Rechnungs-Patch. Der proprietäre Source gehört nicht in dieses öffentliche Repository.
+Vertrag: `DelaproInvoiceTransfer version="1.0"`, siehe `docs/TransferFormat.md` und `Tests/sample.transfer.xml`. Maßgebliche xHarbour-Referenz ist der tatsächliche aktuelle DeLaPro-Source, nicht eine allgemeine ZUGFeRD-Beispielrechnung. Ursprüngliche Bezugsbasis: Dezember-Branch vom 20.12.2026 und E-Rechnungs-Patch. Aktualisierte AVX-Schnittstellenreferenz: vom Projektverantwortlichen am 22.12.2026 gelieferte AVX_MAIN-Fassung mit PaymentTerms, TaxCategory, TaxExemptionReason und IsDocumentAllowance. Der proprietäre Source gehört nicht in dieses öffentliche Repository.
 
 Abschnitte: `ExportSettings`, `Head`, `Seller`, `Buyer`, `Payment`, `Totals`, `Taxes`, `Lines`, `Patient`, `Meta`. Datumswerte `yyyy-MM-dd`, Dezimalzahlen mit Punkt, kulturunabhängig verarbeiten. `ERFormat`, `ERProfil`, `ERVersion`, `ERRegel` sind vorhandene Kundeneinstellungen in DeLaPro. Die Version ist dort eine freie Texteingabe. Keine Änderung an Kundendatenbank, PRG oder Schnittstelle allein wegen eines internen Bibliothekswechsels.
 
@@ -106,7 +106,8 @@ Regelwerk bedeutet derzeit lokale Plausibilitäts-/Pflichtfeldprüfung plus prof
 - DeLaPro ist maßgeblich für die gedruckten Rechnungsbeträge. Die EXE darf Preise, Steuer, Skonto oder Endbeträge nicht eigenmächtig korrigieren oder künstliche Ausgleichspositionen erfinden. Positions-, Steuer- und Kopfwerte prüfen; erzeugte XML erneut lesen und wesentliche Beträge/Belegart/Profil/Positionen vergleichen.
 - BEL-/BEB-Positionen, Preisarten, Textzeilen, Material-/Leistungsanteile und Steuerlogik nach tatsächlicher AVX-/AVD-Implementierung abbilden. Interne Auftragsnummer nicht als Käuferbestellnummer erfinden. `Patient`/`Meta` nicht als zusätzliche Rechnungsdaten übernehmen.
 - Fehlende Pflichtdaten oder nicht eindeutig bestimmbare fachliche Sachverhalte mit verständlichem Fehler melden, statt Platzhalter, Referenzen, Steuerkategorien, Bankdaten oder Bemessungsgrundlagen zu erfinden.
-- Optionale Schnittstellenerweiterungen rückwärtskompatibel dokumentieren, testen und zwischen beiden Projekten abstimmen. Aktuell vorbereitete, aber nicht generell von AVX gelieferte Felder: `Head.OriginalInvoiceNo/OriginalInvoiceDate/BuyerOrderNo/BuyerOrderDate`, `Buyer.VatId`, `Payment.SkontoBasisLeis/SkontoBasisMat`, `Taxes.TaxCategory/TaxExemptionReason`, `Line.UnitCode`.
+- Optionale Schnittstellenerweiterungen rückwärtskompatibel dokumentieren, testen und zwischen beiden Projekten abstimmen. Aktuell vorbereitete, aber nicht generell von AVX gelieferte Felder: `Head.OriginalInvoiceNo/OriginalInvoiceDate/BuyerOrderNo/BuyerOrderDate`, `Buyer.VatId`, `Payment.SkontoBasisLeis/SkontoBasisMat`, `Line.UnitCode`.
+- Aktuelle AVX-Ausgabe: `Payment.PaymentTerms` als Freitext für BT-20 (ergänzt, ersetzt nicht die bisherige numerische Skontologik), `Taxes.TaxCategory/TaxExemptionReason` und `Line.IsDocumentAllowance` (true/false; fehlend = bisheriges Positionsverhalten). Auftragssteuer in `Line.VatRate`. Dokumentennachlässe BG-20 aus ausdrücklich markierten Rabattzeilen mit Menge -1, nichtnegativem Einzelpreis und nichtpositivem GPreis bilden; keine Bemessungsgrundlage oder Prozentsätze aus Freitext erfinden. Positive Nachlasspositionen, abweichende Steuer oder widersprüchliche Beträge ablehnen. Details in `docs/TransferFormat.md`. Die echte DeLaPro-Rechnungsdatei und der aktuelle AVD-Aufruf bleiben vor Freigabe zu prüfen.
 
 ## 7. Source- und Build-Struktur
 

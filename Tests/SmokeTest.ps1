@@ -31,7 +31,7 @@ function Invoke-Cli {
 }
 
 function New-Variant {
-    param([string]$Name, [System.Collections.IDictionary]$Changes = @{})
+    param([string]$Name, [System.Collections.IDictionary]$Changes = @{}, [object[]]$Allowances = @())
     $doc = $baseline.CloneNode($true)
     if ($doc.FirstChild -is [Xml.XmlDeclaration]) { $doc.FirstChild.Encoding = "utf-8" }
     foreach ($path in $Changes.Keys) {
@@ -46,6 +46,18 @@ function New-Variant {
         }
         $element.InnerText = [string]$Changes[$path]
     }
+    foreach ($fields in $Allowances) {
+        $line = $doc.DocumentElement.SelectSingleNode('Lines/Line').CloneNode($true)
+        foreach ($field in $fields.Keys) {
+            $element = $line.SelectSingleNode($field)
+            if ($null -eq $element) {
+                $element = $doc.CreateElement($field)
+                [void]$line.AppendChild($element)
+            }
+            $element.InnerText = [string]$fields[$field]
+        }
+        [void]$doc.DocumentElement.SelectSingleNode('Lines').AppendChild($line)
+    }
     $file = Join-Path $work "$Name.transfer.xml"
     $settings = [Xml.XmlWriterSettings]::new()
     $settings.Encoding = $utf8
@@ -56,7 +68,7 @@ function New-Variant {
 
 function Write-TestInvoice {
     param([string]$Name, [string]$Source, [string]$Validator = 'mustang',
-        [string]$Profile = 'EN16931', [string[]]$Extra = @(), [decimal]$Gross = 107, [string]$Kind = '380')
+        [string]$Profile = 'EN16931', [string[]]$Extra = @(), [decimal]$Gross = 107, [string]$Kind = '380', [switch]$NoSkonto)
     $dest = Join-Path $work "$Name.xml"
     $run = Invoke-Cli -Expected 0 -Arguments (@($Source,$dest) + $Extra)
     Assert-Test ($run.StdOut.StartsWith($identity, [StringComparison]::Ordinal)) "$Name : wrong or missing build identity in stdout"
@@ -72,7 +84,8 @@ function Write-TestInvoice {
     switch ($Profile) {
         'XRECHNUNG' {
             Assert-Test ($guid.Contains('xrechnung_3.0')) "$Name : wrong XRechnung guideline"
-            if ($Gross -gt 0) { Assert-Test ($text.Contains('#SKONTO#')) "$Name : missing XRechnung Skonto" }
+            if ($Gross -gt 0 -and -not $NoSkonto) { Assert-Test ($text.Contains('#SKONTO#')) "$Name : missing XRechnung Skonto" }
+            if ($NoSkonto) { Assert-Test (-not $text.Contains('#SKONTO#')) "$Name : unexpected XRechnung Skonto" }
         }
         'EXTENDED' { Assert-Test ($guid.Contains('extended')) "$Name : wrong EXTENDED guideline" }
         default { Assert-Test ($guid.Contains('en16931') -and -not $guid.Contains('extended') -and -not $guid.Contains('xrechnung')) "$Name : wrong EN16931 guideline" }
@@ -84,6 +97,40 @@ function Write-TestInvoice {
     Copy-Item -LiteralPath $dest -Destination (Join-Path $Results "$Name.xml") -Force
     $manifest.Add([ordered]@{file="$Name.xml";validator=$Validator;profile=$Profile})
     return $dest
+}
+
+function Assert-AvxExtensions {
+    param([string]$Path, [string]$Terms, [decimal[]]$Allowances = @(), [decimal]$Net = 100,
+        [string]$Category = 'S', [decimal]$Rate = 7, [string]$Exemption = '', [string[]]$Reasons = @())
+    $doc = Read-TestXml $Path
+    $header = $doc.DocumentElement.SelectSingleNode('.//*[local-name()="ApplicableHeaderTradeSettlement"]')
+    $sums = $header.SelectSingleNode('./*[local-name()="SpecifiedTradeSettlementHeaderMonetarySummation"]')
+    $culture = [Globalization.CultureInfo]::InvariantCulture
+    Assert-Test (@($doc.DocumentElement.SelectNodes('.//*[local-name()="IncludedSupplyChainTradeLineItem"]')).Count -eq 1) 'Discount leaked into invoice lines'
+    Assert-Test ([decimal]::Parse($sums.SelectSingleNode('./*[local-name()="LineTotalAmount"]').InnerText, $culture) -eq 100) 'BT-106 mismatch'
+    Assert-Test ([decimal]::Parse($sums.SelectSingleNode('./*[local-name()="TaxBasisTotalAmount"]').InnerText, $culture) -eq $Net) 'BT-109 mismatch'
+    $nodes = @($header.SelectNodes('./*[local-name()="SpecifiedTradeAllowanceCharge"]'))
+    Assert-Test ($nodes.Count -eq $Allowances.Count) 'BG-20 count mismatch'
+    if ($Allowances.Count -gt 0) {
+        $expectedTotal = [decimal]0
+        for ($i = 0; $i -lt $Allowances.Count; $i++) {
+            $node = $nodes[$i]
+            Assert-Test ($node.SelectSingleNode('./*[local-name()="ChargeIndicator"]/*[local-name()="Indicator"]').InnerText -ceq 'false') 'Discount not an allowance'
+            Assert-Test ([decimal]::Parse($node.SelectSingleNode('./*[local-name()="ActualAmount"]').InnerText, $culture) -eq $Allowances[$i]) 'BT-92 mismatch'
+            Assert-Test ($node.SelectSingleNode('./*[local-name()="Reason"]').InnerText -ceq $Reasons[$i]) 'BT-97 mismatch'
+            Assert-Test ($node.SelectSingleNode('./*[local-name()="CategoryTradeTax"]/*[local-name()="CategoryCode"]').InnerText -ceq $Category) 'BT-95 mismatch'
+            Assert-Test ([decimal]::Parse($node.SelectSingleNode('./*[local-name()="CategoryTradeTax"]/*[local-name()="RateApplicablePercent"]').InnerText, $culture) -eq $Rate) 'BT-96 mismatch'
+            $expectedTotal += $Allowances[$i]
+        }
+        Assert-Test ([decimal]::Parse($sums.SelectSingleNode('./*[local-name()="AllowanceTotalAmount"]').InnerText, $culture) -eq $expectedTotal) 'BT-107 mismatch'
+    }
+    $tax = $header.SelectSingleNode('./*[local-name()="ApplicableTradeTax"]')
+    Assert-Test ($tax.SelectSingleNode('./*[local-name()="CategoryCode"]').InnerText -ceq $Category) 'BT-118 mismatch'
+    if ($Exemption -ne '') {
+        Assert-Test ($tax.SelectSingleNode('./*[local-name()="ExemptionReason"]').InnerText -ceq $Exemption) 'BT-120 mismatch'
+    }
+    $text = @($header.SelectNodes('./*[local-name()="SpecifiedTradePaymentTerms"]/*[local-name()="Description"]'))
+    Assert-Test ($text.Count -eq 1 -and $text[0].InnerText.TrimEnd() -ceq $Terms) 'BT-20 mismatch'
 }
 
 try {
@@ -187,18 +234,77 @@ try {
     Write-TestInvoice credit (New-Variant credit @{'Head/DocumentType'='381';'Head/OriginalInvoiceNo'='TEST-2026-000';'Head/OriginalInvoiceDate'='2026-12-01'}) -Kind 381 | Out-Null
     Write-TestInvoice rounding (New-Variant rounding @{'Lines/Line/Quantity'='3';'Lines/Line/UnitPrice'='33.3333'}) | Out-Null
     Write-TestInvoice split_discount (New-Variant split_discount @{'Payment/SkontoMat'='1';'Payment/SkontoBasisLeis'='80';'Payment/SkontoBasisMat'='27'}) | Out-Null
+    # Current AVX fields (synthetic data, original CP1252 fixture stays byte-exact).
+    $termsText = "Zahlungsvereinbarung: Prüfung & <Test>.`nBitte Rechnungsnummer angeben."
+    $termsXr = "$termsText`n#SKONTO#TAGE=10#PROZENT=2.00#"
+    $termsZf = "$termsText`n2,00% Skonto innerhalb 10 Tagen auf Rechnungsbetrag"
+    $discount1 = @{LineNo='2';PosNo='2';ItemNo='899900FREI';Description='Rabatt 10%';Quantity='-1';UnitPrice='10';LineAmount='-10';IsDocumentAllowance='true'}
+    $discount2 = @{LineNo='3';PosNo='3';ItemNo='899900FREI';Description='Rabatt 5%';Quantity='-1';UnitPrice='5';LineAmount='-5';IsDocumentAllowance='true'}
+    $avxChanges = @{'Payment/PaymentTerms'=$termsText;'Lines/Line/IsDocumentAllowance'='false';'Taxes/TaxCategory'='S';'Taxes/TaxExemptionReason'=''}
+    $xrChanges = $avxChanges.Clone(); $xrChanges['ExportSettings/Format']='XRECHNUNG'; $xrChanges['ExportSettings/Profile']='AUTO'
+    $one = $avxChanges.Clone(); $one['Totals/NetAmount']='90'; $one['Taxes/TaxBase']='90'; $one['Totals/TaxAmount']='6.30'; $one['Taxes/TaxAmount']='6.30'; $one['Totals/GrossAmount']='96.30'
+    $two = $xrChanges.Clone(); $two['Totals/NetAmount']='85'; $two['Taxes/TaxBase']='85'; $two['Totals/TaxAmount']='5.95'; $two['Taxes/TaxAmount']='5.95'; $two['Totals/GrossAmount']='90.95'
+    $path = Write-TestInvoice avx_terms_xr (New-Variant avx_terms_xr $xrChanges) -Validator kosit -Profile XRECHNUNG
+    Assert-AvxExtensions $path $termsXr
+    $noSkonto = $xrChanges.Clone(); $noSkonto['Payment/SkontoLeis']='0'; $noSkonto['Payment/SkontoMat']='0'
+    $path = Write-TestInvoice avx_terms_no_skonto (New-Variant avx_terms_no_skonto $noSkonto) -Validator kosit -Profile XRECHNUNG -NoSkonto
+    Assert-AvxExtensions $path $termsText
+    $emptyTerms = $xrChanges.Clone(); $emptyTerms['Payment/PaymentTerms']=''
+    $path = Write-TestInvoice avx_empty_terms (New-Variant avx_empty_terms $emptyTerms) -Validator kosit -Profile XRECHNUNG
+    Assert-AvxExtensions $path '#SKONTO#TAGE=10#PROZENT=2.00#'
+    $path = Write-TestInvoice avx_allowance (New-Variant avx_allowance $one @($discount1)) -Gross 96.30
+    Assert-AvxExtensions $path $termsZf -Allowances @(10) -Net 90 -Reasons @('Rabatt 10%')
+    $path = Write-TestInvoice avx_allowance_xr (New-Variant avx_allowance_xr $two @($discount1,$discount2)) -Validator kosit -Profile XRECHNUNG -Gross 90.95
+    Assert-AvxExtensions $path $termsXr -Allowances @(10,5) -Net 85 -Reasons @('Rabatt 10%','Rabatt 5%')
+    $legacy = $one.Clone(); $legacy['ExportSettings/Version']='2.0'
+    $path = Write-TestInvoice avx_allowance_20 (New-Variant avx_allowance_20 $legacy @($discount1)) -Gross 96.30
+    Assert-AvxExtensions $path $termsZf -Allowances @(10) -Net 90 -Reasons @('Rabatt 10%')
+    $extendedAvx = $one.Clone(); $extendedAvx['ExportSettings/Profile']='EXTENDED'
+    $path = Write-TestInvoice avx_allowance_extended (New-Variant avx_allowance_extended $extendedAvx @($discount1)) -Profile EXTENDED -Gross 96.30
+    Assert-AvxExtensions $path $termsZf -Allowances @(10) -Net 90 -Reasons @('Rabatt 10%')
+    $exempt = $two.Clone(); $exempt['Taxes/TaxCategory']='E'; $exempt['Taxes/TaxExemptionReason']='Steuerbefreiung nach § 4 Nr. 14 UStG'; $exempt['Taxes/VatRate']='0'; $exempt['Lines/Line/VatRate']='0'; $exempt['Taxes/TaxAmount']='0'; $exempt['Totals/TaxAmount']='0'; $exempt['Totals/GrossAmount']='85'
+    $exemptDiscount1 = $discount1.Clone(); $exemptDiscount1['VatRate']='0'
+    $exemptDiscount2 = $discount2.Clone(); $exemptDiscount2['VatRate']='0'
+    $path = Write-TestInvoice avx_exempt_xr (New-Variant avx_exempt_xr $exempt @($exemptDiscount1,$exemptDiscount2)) -Validator kosit -Profile XRECHNUNG -Gross 85
+    Assert-AvxExtensions $path $termsXr -Allowances @(10,5) -Net 85 -Category E -Rate 0 -Exemption $exempt['Taxes/TaxExemptionReason'] -Reasons @('Rabatt 10%','Rabatt 5%')
+    $zeroTax = $exempt.Clone(); $zeroTax['Taxes/TaxCategory']='Z'; $zeroTax['Taxes/TaxExemptionReason']=''
+    $path = Write-TestInvoice avx_zero_tax_xr (New-Variant avx_zero_tax_xr $zeroTax @($exemptDiscount1,$exemptDiscount2)) -Validator kosit -Profile XRECHNUNG -Gross 85
+    Assert-AvxExtensions $path $termsXr -Allowances @(10,5) -Net 85 -Category Z -Rate 0 -Reasons @('Rabatt 10%','Rabatt 5%')
+    $zeroAmount = $discount1.Clone(); $zeroAmount['UnitPrice']='0'; $zeroAmount['LineAmount']='0'; $zeroAmount['Description']='Rabatt 0%'
+    $path = Write-TestInvoice avx_zero_allowance (New-Variant avx_zero_allowance $avxChanges @($zeroAmount))
+    Assert-AvxExtensions $path $termsZf
+    $zeroDoc = Read-TestXml $path
+    Assert-Test ($zeroDoc.DocumentElement.InnerText.Contains('Rabatt 0%')) 'Zero discount note lost'
     $negative = [ordered]@{
         peppol = @{'ExportSettings/ValidationRules'='PEPPOL'}
         unsupported = @{'ExportSettings/Version'='2.6'}
         badtotal = @{'Totals/GrossAmount'='108'}
         discount = @{'Payment/SkontoMat'='1'}
         'no-reference' = @{'Head/DocumentType'='384'}
+        'invalid-allowance-flag' = @{'Lines/Line/IsDocumentAllowance'='yes'}
+        'positive-allowance' = @{'Lines/Line/IsDocumentAllowance'='true'}
+        'reserved-payment-line' = @{'ExportSettings/Format'='XRECHNUNG';'ExportSettings/Profile'='AUTO';'Payment/PaymentTerms'='#SKONTO#TAGE=5#PROZENT=1.00#'}
+        'no-exemption-reason' = @{'Taxes/VatRate'='0';'Taxes/TaxAmount'='0';'Totals/TaxAmount'='0';'Totals/GrossAmount'='100';'Lines/Line/VatRate'='0';'Taxes/TaxCategory'='E'}
         'no-tax-category' = @{'Taxes/VatRate'='0';'Taxes/TaxAmount'='0';'Totals/TaxAmount'='0';'Totals/GrossAmount'='100';'Lines/Line/VatRate'='0'}
     }
     foreach ($name in $negative.Keys) {
         $before = [Convert]::ToBase64String([IO.File]::ReadAllBytes($sample))
         Invoke-Cli 3 @((New-Variant $name $negative[$name]),$sample) | Out-Null
         Assert-Test ([Convert]::ToBase64String([IO.File]::ReadAllBytes($sample)) -ceq $before) "$name : existing target changed on failure"
+    }
+    # Invalid allowances must fail even when other fields are otherwise plausible.
+    $missingReason = $discount1.Clone(); $missingReason['Description']=''
+    $wrongRate = $discount1.Clone(); $wrongRate['VatRate']='19'
+    $wrongAmount = $discount1.Clone(); $wrongAmount['LineAmount']='-9'
+    $before = [Convert]::ToBase64String([IO.File]::ReadAllBytes($sample))
+    foreach ($case in @(
+        (New-Variant bad_allowance_reason $one @($missingReason)),
+        (New-Variant bad_allowance_rate $one @($wrongRate)),
+        (New-Variant bad_allowance_amount $one @($wrongAmount)),
+        (New-Variant bad_allowance_sum $avxChanges @($discount1))
+    )) {
+        Invoke-Cli 3 @($case,$sample) | Out-Null
+        Assert-Test ([Convert]::ToBase64String([IO.File]::ReadAllBytes($sample)) -ceq $before) 'Existing target changed on invalid allowance'
     }
     Assert-Test (-not (Test-Path -LiteralPath (Join-Path $work 'bad.xml'))) 'Unexpected bad.xml'
     foreach ($pattern in @('*.pdf','*.ZUGFERD.OK','.dlpx-*')) {
@@ -207,7 +313,7 @@ try {
     if ($Framework -eq 'net48') {
         foreach ($pattern in @('*.dll','*.exe.config')) { Assert-Test (@(Get-ChildItem -LiteralPath $work -Force -Filter $pattern).Count -eq 0) "Single EXE test: unexpected $pattern" }
     }
-    Assert-Test ($manifest.Count -eq 11) 'Incomplete test manifest'
+    Assert-Test ($manifest.Count -eq 21) 'Incomplete test manifest'
     [IO.File]::WriteAllText($manifestPath, (ConvertTo-Json -InputObject ($manifest.ToArray()) -Depth 4), $utf8)
     Write-Host "$Framework : $($manifest.Count) invoices and negative/CLI tests passed"
 } finally { Remove-Item -LiteralPath $work -Recurse -Force }

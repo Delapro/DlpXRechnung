@@ -57,7 +57,7 @@ namespace DlpXRechnung
             var exemption = NullIfEmpty(taxes.Text("TaxExemptionReason"));
             if (category == TaxCategoryCodes.E && exemption == null) throw new InputException("Taxes/TaxExemptionReason fehlt bei steuerbefreitem Umsatz.");
 
-            decimal lineSum = 0;
+            decimal lineSum = 0, allowanceSum = 0;
             var seen = new HashSet<string>(StringComparer.Ordinal);
             int lineCount = 0;
             bool differentLineRates = false;
@@ -75,6 +75,22 @@ namespace DlpXRechnung
                 var item = line.Text("ItemNo");
                 var lineRate = line.Number("VatRate");
                 if (lineRate != rate) differentLineRates = true;
+                var allowanceFlag = line.Text("IsDocumentAllowance");
+                // AVX serializes logical fields as true/false. Missing means the old transfer format.
+                if (line.Element("IsDocumentAllowance") != null && allowanceFlag != "true" && allowanceFlag != "false")
+                    throw new InputException("Ungueltiges Line/IsDocumentAllowance (LineNo " + lineId + ").");
+                if (allowanceFlag == "true")
+                {
+                    // APD_GetRabatt stores the discount as quantity -1 and a negative GPreis.
+                    // Use the supplied amount, not a recalculated percentage or inferred basis.
+                    if (amount > 0 || quantity != -1m || price < 0 || Transfer.Round(quantity * price) != amount || lineRate != rate)
+                        throw new InputException("Ungueltiger Dokumentennachlass (LineNo " + lineId + "). Vorzeichen, Menge, Betrag und Steuer pruefen.");
+                    if (description == "") throw new InputException("Nachlassgrund fehlt (LineNo " + lineId + ").");
+                    if (amount == 0) { notes.Add(description); continue; }
+                    invoice.AddTradeAllowance(null, currency, -amount, description, TaxTypes.VAT, category, rate);
+                    allowanceSum -= amount;
+                    continue;
+                }
                 if (quantity == 0 && price == 0 && amount == 0)
                 {
                     // DeLaPro also stores text/blank lines in AuftrPos; no invented quantity.
@@ -97,10 +113,10 @@ namespace DlpXRechnung
             }
             if (notes.Count > 0) invoice.AddNote(string.Join("\n", notes));
             if (lineCount == 0) throw new InputException("Keine abrechenbaren Positionen vorhanden.");
-            if (lineSum != net) throw new InputException("Summe der Positionen stimmt nicht mit NetAmount ueberein. Sammelrechnung, Storno-Vorzeichen, Preisart, Rabatte oder Rundung pruefen.");
+            if (lineSum - allowanceSum != net) throw new InputException("Summe der Positionen abzueglich Dokumentennachlaessen stimmt nicht mit NetAmount ueberein. Sammelrechnung, Storno-Vorzeichen, Preisart, Rabatte oder Rundung pruefen.");
             if (differentLineRates) Console.Error.WriteLine("HINWEIS: Positions-MwSt weicht ab; gem. AVD-Rechnungsberechnung gilt der Auftragssteuersatz (Taxes/VatRate).");
             invoice.AddApplicableTradeTax(net, rate, tax, TaxTypes.VAT, category, exemptionReason: exemption);
-            invoice.SetTotals(lineTotalAmount: lineSum, chargeTotalAmount: 0m, allowanceTotalAmount: 0m,
+            invoice.SetTotals(lineTotalAmount: lineSum, chargeTotalAmount: 0m, allowanceTotalAmount: allowanceSum,
                 taxBasisAmount: net, taxTotalAmount: tax, grandTotalAmount: gross, totalPrepaidAmount: 0m, duePayableAmount: gross);
             SetPayment(invoice, seller, payment, date, gross, settings);
             // Patient and internal metadata are intentionally NOT exported; see README.
@@ -188,6 +204,16 @@ namespace DlpXRechnung
             invoice.AddCreditorFinancialAccount(iban, NullIfEmpty(bic), bankName: NullIfEmpty(seller.Text("BankName")), name: invoice.Seller.Name);
             // No direct debit: the transfer has neither creditor ID nor mandate reference.
             var terms = new List<string>();
+            // BT-20: free text from AVX, then the existing calculated discount terms.
+            var paymentText = payment.Text("PaymentTerms").Replace("\r\n", "\n").Replace('\r', '\n');
+            if (paymentText != "")
+            {
+                // In XRechnung lines beginning with # are reserved for structured Skonto.
+                // Do not accept duplicate/conflicting structured terms from free text.
+                if (settings.IsXRechnung && paymentText.Split('\n').Any(t => t.TrimStart().StartsWith("#", StringComparison.Ordinal)))
+                    throw new InputException("Payment/PaymentTerms enthaelt eine reservierte #-Zeile; Skonto nur ueber die numerischen Felder uebergeben.");
+                terms.Add(paymentText);
+            }
             if (gross > 0 && (service > 0 || material > 0))
             {
                 if (discountDays == 0 || (dueDays > 0 && discountDays > dueDays)) throw new InputException("Skontofrist ungueltig.");

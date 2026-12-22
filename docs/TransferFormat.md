@@ -2,7 +2,7 @@
 
 ## 3. Integration in DeLaPro
 
-Bezugsstand: AVX_MAIN.PRG aus dem Dezember-Branch, einschließlich der bereits erstellten E-Rechnungs-Integration in AVD_MAIN.PRG. **Keine weitere PRG-Änderung für diesen Konverter nötig.** Der vorhandene Aufruf lautet:
+Bezugsstand: AVX_MAIN.PRG aus dem Dezember-Branch und die am 22.12.2026 gelieferte aktualisierte Fassung. Der zuletzt zur Prüfung gelieferte vollständige AVD_MAIN-Source enthielt noch einen TODO zum EXE-Aufruf; der aktuelle AVD-Integrationsstand ist nicht nachgewiesen. Der verbindliche CLI-Aufruf für die vorgesehene Anbindung lautet:
 
 ```bat
 DlpXRechnung.exe "Beleg.transfer.xml" "Beleg.xml"
@@ -38,9 +38,9 @@ Die Transfer-XML `DelaproInvoiceTransfer version="1.0"` wird einschließlich der
 | Head | Rechnungsnummer, Rechnungsdatum, Währung, Belegart aus UNTDID 1001, BT-10, Lieferdatum; interne Auftragsnummer/Teil als Notiz (nicht als erfundene Käuferbestellung) |
 | Seller | Name/Name2, Anschrift, Land, Steueridentifikation, Kontakt, E-Mail, Zahlungskonto |
 | Buyer | Kundennummer, Name/Name2, Anschrift, Land, E-Mail; optionale USt-IdNr. |
-| Payment | Zahlungsziel, Skontofrist und Skontosätze; Verkäufer-IBAN für SEPA-Überweisung; Kunden-Bankdaten werden nicht als Zahlungsempfängerkonto missbraucht |
+| Payment | Zahlungsziel, Skontofrist und Skontosätze; optionaler Konditionenvereinbarungstext (PaymentTerms, BT-20); Verkäufer-IBAN für SEPA-Überweisung; Kunden-Bankdaten werden nicht als Zahlungsempfängerkonto missbraucht |
 | Totals/Taxes | Kopfwerte unverändert; Kontrolle der Positionen, Steuerbasis, Steuersatz, Steuerbetrag und Endbetrag; kein künstlicher Rundungsausgleich |
-| Lines | fortlaufende LineNo, BEL/BEB-Artikelnummer, Text, Menge, Einzel- und Gesamtpreis, Auftragssteuersatz; Einheit C62 als Annahme für Stück/Anzahl; optionale UnitCode; Charge nur Extended/2.3; reine Textzeilen als Notiz |
+| Lines | fortlaufende LineNo, BEL/BEB-Artikelnummer, Text, Menge, Einzel- und Gesamtpreis, Auftragssteuersatz; Einheit C62 als Annahme für Stück/Anzahl; optionale UnitCode; Charge nur Extended/2.3; reine Textzeilen als Notiz; optionales IsDocumentAllowance für BG-20 |
 | Patient/Meta | Nicht als Rechnungsdaten übernommen (Datenminimierung); freier Positionstext bleibt jedoch unverändert und kann personenbezogene Daten enthalten |
 
 **Vor Freigabe zwingend mit realen Rechnungen prüfen:**
@@ -53,15 +53,29 @@ Die Transfer-XML `DelaproInvoiceTransfer version="1.0"` wird einschließlich der
 * Für 0% Umsatzsteuer kann nicht automatisch zwischen Nullsteuersatz, Steuerbefreiung, Reverse Charge usw. unterschieden werden. Explizites Z oder E ist erforderlich. Andere Steuerkategorien noch nicht implementiert.
 * SEPA-Überweisung (Zahlungsart 58) ist die Annahme, weil keine SEPA-Gläubiger-ID oder Mandatsreferenz geliefert wird. Lastschrift, Vorauszahlungen, Zahlungsabzüge, Sammelrechnung über mehrere Teilaufträge und sonstige Sonderfälle müssen bei Bedarf im AVX-Vertrag ausdrücklich ergänzt werden. Keine ungeprüfte Produktivfreigabe.
 
-Optionale, rückwärtskompatible Felder (der aktuelle AVX liefert diese **noch nicht**):
+### Erweiterungen der AVX-Ausgabe vom 22.12.2026
+
+Die folgenden Felder bleiben optional für ältere Transferdateien. Formatversion 1.0, Zeichensatz und Aufrufsyntax ändern sich nicht.
+
+| Feld | Verarbeitung |
+|---|---|
+| `Payment/PaymentTerms` | Konditionenvereinbarungstext aus AVD_KondVer für BT-20. Fehlend oder leer: bisheriges Verhalten. Freitext vor den vorhandenen Skontozeilen, getrennt durch LF; XML-Sonderzeichen durch den Writer maskieren. Bei XRechnung bleiben mit `#` beginnende Zeilen der strukturierten Skontologik vorbehalten. Solche Zeilen im Freitext werden mit Exitcode 3 abgelehnt; keine doppelten maschinenlesbaren Skontoangaben. Fälligkeit, Skontosätze und Bruttobasen bleiben unverändert. |
+| `Taxes/TaxCategory`, `Taxes/TaxExemptionReason` | AVX liefert beide Felder nun tatsächlich. Bestehende Unterstützung S/Z/E bleibt, E erfordert einen Befreiungsgrund. Andere Steuerkategorien werden weiterhin abgelehnt. |
+| `Line/VatRate` | AVX liefert nun den Auftragssteuersatz. Die bisherige Kopfsteuerlogik bleibt unverändert. |
+| `Line/IsDocumentAllowance` | AVX serialisiert true/false (Rabattpositionen). Fehlend oder false: bisherige Positionsverarbeitung. true: separater Dokumentennachlass BG-20 statt Rechnungsposition. Andere Werte sind Datenfehler. |
+
+**Dokumentennachlässe:** Der vorhandene DeLaPro-Rabattcode speichert Menge -1, Einzelpreis als Rabattbetrag und einen negativen Gesamtpreis. Der Konverter verlangt bei markierten Zeilen Menge -1, nichtnegativen Einzelpreis, nichtpositiven Gesamtpreis, einen nichtleeren Positionsbeschreibungstext, den Auftragssteuersatz und die bisherige Mengen-/Preis-Plausibilität. Ein Betrag von 0 wird als Notiz ohne finanziellen Nachlass übernommen. Bei nicht plausiblen Vorzeichen (z. B. umgekehrten Rabatten in Storno-Belegen) oder Beträgen erfolgt Exitcode 3; kein automatisches Umdeuten in einen Zuschlag. Der übermittelte negative LineAmount wird mit umgekehrtem Vorzeichen als positiver BT-92 ausgegeben, Beschreibung als BT-97, Auftragssteuer als BT-95/96. Keine erfundene prozentuale Rabattbasis (BT-93/94). Mehrere Nachlässe bleiben getrennt. BT-106 enthält die übrigen Positionen, BT-107 deren dokumentenbezogene Nachlässe; BT-109 = BT-106 minus BT-107. Die übermittelten Netto-, Steuer- und Bruttobeträge müssen weiterhin exakt stimmen; der Zahlbetrag bleibt gemäß bestehender Logik gleich dem Bruttobetrag. Mindestens eine abrechenbare Position ist notwendig. Die erzeugte XML wird zusätzlich auf Nachlassbeträge, Anzahl, Grund, Steuerzuordnung und (bei mitgeliefertem Freitext) BT-20 kontrolliert. Die Vorzeichen und Sonderfälle sind anhand echter AVX-Exporte und Druckbelege zu bestätigen.
+
+**Beispiel (synthetisch):** 100,00 EUR normale Positionen und zwei Nachlässe von 10,00 und 5,00 EUR: BT-106 = 100,00; BT-107 = 15,00; BT-109 = 85,00; bei 7 % Steuer 5,95 und BT-112/115 = 90,95. Es wird kein Betrag aus dem Freitext berechnet.
+
+Weitere optionale, rückwärtskompatible Felder (der gelieferte AVX-Source liefert diese noch nicht):
 
 | Abschnitt | Felder |
 |---|---|
 | Head | OriginalInvoiceNo, OriginalInvoiceDate, BuyerOrderNo, BuyerOrderDate |
 | Buyer | VatId |
 | Payment | SkontoBasisLeis, SkontoBasisMat (Bruttobeträge) |
-| Taxes | TaxCategory (S/Z/E), TaxExemptionReason (bei E erforderlich) |
 | Line | UnitCode (UN/ECE-Einheit, sonst C62) |
 
-Es wurden keine neuen Datenbankfelder oder Änderungen an AVX_MAIN.PRG in diesem Projekt vorgenommen. Die optionalen Felder sind eine vorgeschlagene Erweiterung, keine Behauptung über vorhandene Felder. Für die notwendige Stammdatenanbindung und fachliche Sonderfälle ist eine separate kleine PRG-Änderung anhand der tatsächlichen Daten erforderlich.
+Es wurden keine neuen Datenbankfelder oder Änderungen an AVX_MAIN.PRG in diesem Projekt vorgenommen. Die weiteren optionalen Felder sind vorbereitete Erweiterungen, keine Behauptung über vorhandene Felder. Für die notwendige Stammdatenanbindung und fachliche Sonderfälle ist eine separate kleine PRG-Änderung anhand der tatsächlichen Daten erforderlich.
 

@@ -119,6 +119,6 @@ Erst nach erfolgreicher CI und fachlicher Abnahme `git tag v1.0.2` und `git push
 
 ## Abnahme und Grenzen
 
-Die bisherige AVX-Datenzuordnung wurde nicht fachlich geändert. Verkäufer-Platzhalter, Ursprungsrechnungsreferenz, Steuerbefreiungsgrund, abweichende Skontobasen, Lastschrift und Mehrfach-Teilaufträge bleiben bekannte Integrationsgrenzen. Die separate PDF-Einbettung per Syncfusion/EMBDXREC bleibt unverändert. Die feste Factur-X-Metadatenversion im bisherigen PS1 muss separat für ältere ZUGFeRD-XML-Versionen geprüft werden. Keine Produktivfreigabe allein aus einem grünen Smoke-Test ableiten.
+Die AVX-Datenzuordnung berücksichtigt jetzt optional Konditionenvereinbarungstexte (BT-20) und gekennzeichnete Dokumentennachlässe (BG-20); vorhandene Steuerkategorien S/Z/E und Skontologik bleiben unverändert. Siehe [Transferformat](docs/TransferFormat.md). Verkäufer-Platzhalter, Ursprungsrechnungsreferenz, weitere Steuerkategorien, abweichende Skontobasen, Lastschrift und Mehrfach-Teilaufträge bleiben bekannte Integrationsgrenzen. Die neue Zuordnung ist durch die CI und tatsächliche AVX-Exporte noch zu bestätigen. Die separate PDF-Einbettung per Syncfusion/EMBDXREC bleibt unverändert. Die feste Factur-X-Metadatenversion im bisherigen PS1 muss separat für ältere ZUGFeRD-XML-Versionen geprüft werden. Keine Produktivfreigabe allein aus einem grünen Smoke-Test ableiten.
 
 [LICENSE](LICENSE) · [NOTICE](NOTICE) · [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES.txt) · [CHANGELOG](CHANGELOG.md)
