@@ -239,7 +239,7 @@ function Assert-Attachments {
                 $beforeBytes = [Convert]::FromBase64String($nodes[$i].SelectSingleNode('./*[local-name()="AttachmentBinaryObject"]').InnerText)
                 $afterBytes = [Convert]::FromBase64String($replayed[$i].SelectSingleNode('./*[local-name()="AttachmentBinaryObject"]').InnerText)
                 Assert-Test ((Get-BytesSha256 $beforeBytes) -ceq (Get-BytesSha256 $afterBytes)) 'Replayed sanitized attachment hash mismatch'
-            }'
+            }
             Assert-Test ($again.DocumentElement.SelectSingleNode('.//*[local-name()="GrandTotalAmount"]').InnerText -eq $doc.DocumentElement.SelectSingleNode('.//*[local-name()="GrandTotalAmount"]').InnerText) 'Sanitized replay changed total'
         }
     }
