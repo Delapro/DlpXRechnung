@@ -111,10 +111,25 @@ namespace DlpXRechnung
             var input = Path.GetFullPath(inputName); var output = Path.GetFullPath(outputName);
             Distinct(input, output);
             if (!EqualsOption(Path.GetExtension(input), ".xml") || !EqualsOption(Path.GetExtension(output), ".xml")) throw new ArgumentException("XML-Dateien erwartet.");
-            var root = Transfer.Load(input);
+            XElement root;
+            CiiAttachmentProcessor attachments;
+            using (var source = File.OpenRead(input))
+            {
+                root = Transfer.Load(source);
+                attachments = CiiAttachmentProcessor.Prepare(root, ExportSettings.Read(root), source, input, output, logFile);
+            }
+            if (attachments.IncludesOriginal)
+            {
+                const string warning = "ORIGINAL: Ungefilterte Transferdaten werden eingebettet; Datenschutz beachten.";
+                Console.Error.WriteLine(BuildIdentity + ": WARNUNG: " + warning); Log(warning);
+            }
             IInvoiceGenerator generator = new ComputerhofGenerator();
             string summary = null;
-            WriteAtomic(output, temp => summary = generator.Generate(root, temp));
+            WriteAtomic(output, temp =>
+            {
+                summary = generator.Generate(root, temp); // Existing generator control-read first.
+                attachments.Apply(temp); // Check final BT-24, attachments and unchanged invoice before publication.
+            });
             var message = "OK: CII-XML erzeugt (" + summary + "). Lokale Plausibilitätsprüfung, keine offizielle Validierung.";
             if (!quiet) Console.WriteLine(message); Log(message);
         }
@@ -127,8 +142,13 @@ namespace DlpXRechnung
                 throw new ArgumentException("MOCK nicht freigegeben: DLPXRECHNUNG_ALLOW_MOCK=1 nur in der Testumgebung setzen.");
 
             // Use the real secure reader and settings resolver, but never invoke the invoice mapper/writer.
-            var root = Transfer.Load(input);
-            ExportSettings.Read(root);
+            XElement root;
+            using (var source = File.OpenRead(input))
+            {
+                root = Transfer.Load(source);
+                // Validate the attachment contract too, but do not generate or embed any payload in mock mode.
+                CiiAttachmentProcessor.Prepare(root, ExportSettings.Read(root), source, input, output, logFile);
+            }
             var head = Transfer.Section(root, "Head");
             head.Required("InvoiceNo");
             head.Date("InvoiceDate", true);
@@ -217,7 +237,10 @@ DlpXRechnung <Transfer-XML> <Rechnungs-XML> [Optionen]
   --               Ende der Optionen
 
 Transfer: DelaproInvoiceTransfer version=1.0; XML-Encoding laut Deklaration.
-ExportSettings: ZUGFERD / XRECHNUNG; EN16931 / EXTENDED / XRECHNUNG;
+ExportSettings: ZUGFERD / XRECHNUNG; EN16931 / EXTENDED / XRECHNUNG / EXTENSION;
+EXTENSION nur Format XRECHNUNG, Version 3.0 (oder AUTO).
+Optionale BG-24-Anhänge: Attachments/Attachment (relativer FilePath), nur Format XRECHNUNG.
+TransferAttachment NONE / ORIGINAL / SANITIZED; XML nur EXTENSION.
 Version AUTO, 2.0, 2.3 (ZUGFERD) bzw. AUTO, 3.0 (XRECHNUNG).
 Regelwerk AUTO / EN16931 / XRECHNUNG: lokale Prüfung.
 PEPPOL und nicht implementierte Versionen: Fehler, kein Fallback.

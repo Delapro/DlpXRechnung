@@ -147,9 +147,14 @@ if ($outputDirectory.Equals($repo, $comparison) -or $outputDirectory.StartsWith(
     throw 'Ausgabeverzeichnis muss ausserhalb des Repositorys liegen und darf keine Symlinks/Junctions enthalten.'
 }
 
+# Capture the same HEAD/status used in the metadata and the final consistency check.
+$head = (Invoke-LocalGit @('rev-parse', 'HEAD')).Trim()
+$status = Invoke-LocalGit @('status', '--porcelain=v2', '--branch', '--untracked-files=all')
+$headShort = $head.Substring(0, 12)
+$dirty = if (@($status -split "`n" | Where-Object { $_ -match '^[12u?] ' }).Count -gt 0) { '-dirty' } else { '' }
 [void][IO.Directory]::CreateDirectory($outputDirectory)
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
-$zipPath = Join-Path $outputDirectory "$name-ProjectContext-$stamp.zip"
+$zipPath = Join-Path $outputDirectory "$name-ProjectContext-$headShort$dirty-$stamp.zip"
 $partialPath = "$zipPath.$([Guid]::NewGuid().ToString('N')).partial"
 $archive = $null
 $fileStream = $null
@@ -166,8 +171,6 @@ try {
     $archive = [IO.Compression.ZipArchive]::new($fileStream, [IO.Compression.ZipArchiveMode]::Create, $true)
 
     Write-Host "`nExportiere $name ..." -ForegroundColor Cyan
-    $head = (Invoke-LocalGit @('rev-parse', 'HEAD')).Trim()
-    $status = Invoke-LocalGit @('status', '--porcelain=v2', '--branch', '--untracked-files=all')
     $shortStatus = Invoke-LocalGit @('status', '--short', '--branch', '--untracked-files=all')
     $log = Invoke-LocalGit @('log', '-50', '--date=iso-strict', '--format=%H %ad %s')
     $unstaged = Invoke-LocalGit @('diff', '--no-ext-diff', '--no-textconv', '--stat')
@@ -246,6 +249,9 @@ DLPXRECHNUNG PROJECT CONTEXT EXPORT
 Created: $((Get-Date).ToString('o'))
 PowerShell: $($PSVersionTable.PSVersion)
 Git: $gitVersion
+HEAD: $head
+Archive: $([IO.Path]::GetFileName($zipPath))
+The filename uses the first 12 HEAD characters and -dirty for local Git changes.
 Maximum individual file size: $MaxFileMiB MiB
 
 $summary

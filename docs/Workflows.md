@@ -37,7 +37,9 @@ Relevante Skripte und Konfigurationen: [Build.ps1](../Build.ps1), [Prepare-Vendo
 
 Die offiziellen XML-Validatoren laufen ausschließlich unter Windows, prüfen aber auch die unter Linux erzeugten Dateien. Die EXE selbst benötigt keine Validatoren, Java oder PowerShell. PDF-Verarbeitung und PDF/A-Prüfung gehören nicht zu diesem Repository.
 
-Die Mock-CLI-Fälle werden im vorhandenen `SmokeTest.ps1` auf beiden Zielframeworks geprüft (Freigabe, Syntax, Exitcodes, Eingabeprüfung, UTF-8, Logging, Zielerhaltung und normaler Aufruf trotz gesetzter Freigabe). Mock-Dateien bleiben im temporären Testarbeitsverzeichnis und werden nicht in `manifest.json` aufgenommen. Der Katalog der 21 echten Rechnungsvarianten bleibt unverändert und geht weiterhin vollständig in Vergleich und Validatoren ein. Die Mock-Freigabe wird ausschließlich während des Testblocks gesetzt und anschließend wiederhergestellt. Keine Workflow- oder Release-Gate-Änderung.
+Die Mock-CLI-Fälle werden im vorhandenen `SmokeTest.ps1` auf beiden Zielframeworks geprüft (Freigabe, Syntax, Exitcodes, Eingabeprüfung, UTF-8, Logging, Zielerhaltung und normaler Aufruf trotz gesetzter Freigabe). Mock-Dateien bleiben im temporären Testarbeitsverzeichnis und werden nicht in `manifest.json` aufgenommen. Die bisherigen 21 positiven Rechnungsvarianten bleiben erhalten; fünf positive Anhangs-/Extension-Varianten und zwei absichtlich ungültige KoSIT-Eingaben ergänzen den Katalog. Alle 28 XMLs gehen in den plattformübergreifenden Vergleich und die jeweils vorgesehenen Validatoren ein. Die Mock-Freigabe wird ausschließlich während des Testblocks gesetzt und anschließend wiederhergestellt. Keine Workflow- oder Release-Gate-Änderung.
+
+Die neuen Smoke-Tests prüfen die sechs regulären MIME-Codes, XML nur in Extension, explizite Profilkennung, mehrere Anhänge, SHA-256 gegen die synthetischen Fixtures, bytegenaues ORIGINAL (Windows-1252/CRLF), SANITIZED mit Positivliste und bereinigten Anhangspfaden, Wiederherstellung und erneute Konvertierung von ORIGINAL und SANITIZED aus separat extrahierten Anhängen sowie Fehlerfälle mit unverändertem bzw. fehlendem Ziel. KoSIT-Negativfälle sind im Manifest ausschließlich über `expectedRule` (BR-CL-24, BR-DEX-01) markiert. `Validate.ps1` verlangt für alle positiven Fälle weiterhin `IsValid=true`, für die beiden Negativfälle eine echte KoSIT-Ablehnung im XRechnung-Szenario mit der konkreten Fehlerregel. Exceptions, fehlende Ergebnisse und sonstige Ablehnungen zählen nicht als bestandener Test. Zusammenfassung unterscheidet `IsValid`, `ExpectedValid` und `Passed`; Job-Summary zählt den tatsächlichen Erwartungsvergleich. Keine Änderung der Workflow-YAML, Validator-Pins oder Release-Abhängigkeiten.
 
 ## Artefakte
 
@@ -48,8 +50,8 @@ Die Artefakte eines CI-Laufs sind unter dessen **Summary**-Seite erreichbar. Fü
 | 📦 `net48-dist` | Nur die mit ILRepack zusammengeführte `DlpXRechnung.exe`; vollständige Lizenztexte in der EXE eingebettet | Produktive Anwendung für DeLaPro (getesteter CI-Build, noch keine fachliche Produktivfreigabe). Lizenzanzeige mit `--licenses`, Dateiexport mit `--export-licenses [PATH]`. |
 | 🧪 `DlpXRechnung.exe` | Optionaler temporärer Direktupload ohne ZIP (`archive: false`), nur NET48 außerhalb von Tags; exakt dieselbe Datei wie in `net48-dist` | Vergleich der Verpackungsform; kein Release-Artefakt und kein zusätzliches Release-Gate. SHA256 der EXE in der Build-Summary. Sicherheitswarnungen nicht umgehen. |
 | 📋 `validation-reports` | `summary.json` sowie Mustang-/KoSIT-Prüfberichte beider Plattformen | Nachweis der Validierung der Testrechnungen; bei Fehlern ggf. unvollständig |
-| 🐧 `xml-net11.0` | Unter Linux erzeugte Testrechnungen (im neuen Testkatalog 21 XMLs) und `manifest.json` | Nachweis der plattformunabhängigen Funktion, Vergleichs- und Validierungseingabe |
-| 🪟 `xml-net48` | Unter Windows erzeugte Testrechnungen (im neuen Testkatalog 21 XMLs) und `manifest.json` | Nachweis der Funktion unter NET48, Vergleichs- und Validierungseingabe |
+| 🐧 `xml-net11.0` | Unter Linux erzeugte Testrechnungen (im neuen Testkatalog 26 positive und 2 absichtlich ungültige XMLs) und `manifest.json` | Nachweis der plattformunabhängigen Funktion, Vergleichs- und Validierungseingabe |
+| 🪟 `xml-net48` | Unter Windows erzeugte Testrechnungen (im neuen Testkatalog 26 positive und 2 absichtlich ungültige XMLs) und `manifest.json` | Nachweis der Funktion unter NET48, Vergleichs- und Validierungseingabe |
 | 🔄 `compatibility-reports` | Berichte des Zeitplan-Jobs mit aktuellen Validatoren | Zusätzlicher Kompatibilitätsnachweis, kein Release-Gate |
 
 Die SHA256-Angabe neben einem GitHub-Artefakt betrifft den Upload, nicht die fachliche Gleichheit der XMLs. Unterschiedliche ZIP-Größen oder Prüfsummen sind möglich, auch wenn der XML-Vergleich erfolgreich ist.
@@ -155,7 +157,7 @@ Im Repository-Hauptverzeichnis ausführen:
 pwsh -File ./Export-RepositorySnapshot.ps1
 ```
 
-Optional: `-RepositoryRoot` (Standard: Script-Verzeichnis), `-OutputDirectory` (Standard: Downloads unter `$HOME`, außerhalb des Repositorys) und `-MaxFileMiB` (Standard: 25 MiB pro Nutzdatei, zulässig 1–200 MiB). Das ZIP heißt `DlpXRechnung-ProjectContext-<Zeitstempel>.zip`. Die Konsole zeigt den vollständigen lokalen Ausgabepfad und SHA-256 des ZIPs; diese Pfadangabe wird nicht eigens ins Archiv geschrieben.
+Optional: `-RepositoryRoot` (Standard: Script-Verzeichnis), `-OutputDirectory` (Standard: Downloads unter `$HOME`, außerhalb des Repositorys) und `-MaxFileMiB` (Standard: 25 MiB pro Nutzdatei, zulässig 1–200 MiB). Das ZIP heißt `DlpXRechnung-ProjectContext-<HEAD12>[-dirty]-<Zeitstempel>.zip`. HEAD12 sind die ersten zwölf Zeichen des zu Exportbeginn erfassten Commits. `-dirty` kennzeichnet staged, unstaged, untracked oder Konflikt-Einträge im Git-Status; ignorierte Dateien zählen nicht. Der volle HEAD bleibt in den Metadaten, der Name wird aus demselben Stand wie die abschließende Konsistenzprüfung gebildet. Die Konsole zeigt den vollständigen lokalen Ausgabepfad und SHA-256 des ZIPs; diese Pfadangabe wird nicht eigens ins Archiv geschrieben.
 
 | ZIP-Inhalt | Bedeutung |
 |---|---|

@@ -6,3 +6,6 @@
 
 # Originalbytes des Windows-1252-/CRLF-Testfalls erhalten.
 Tests/sample.transfer.xml -text !eol
+
+# Attachment fixtures are embedded and compared byte for byte.
+Tests/AttachmentFixtures/* -text !eol -diff

@@ -97,8 +97,8 @@ for ($i=0; $i -lt $ArtifactNames.Count; $i++) {
 if ($ValidationSummary -and (Test-Path -LiteralPath $ValidationSummary)) {
     $report = Get-Content -LiteralPath $ValidationSummary -Raw | ConvertFrom-Json
     $results = @($report.Results)
-    $passed = @($results | Where-Object IsValid -EQ $true).Count
-    $lines.Add("**Validierung:** $passed / $($results.Count) erfolgreich.")
+    $passed = @($results | Where-Object { if ($_.PSObject.Properties['Passed']) { $_.Passed -eq $true } else { $_.IsValid -eq $true } }).Count
+    $lines.Add("**Validierung:** $passed / $($results.Count) Testerwartungen erfüllt.")
     $lines.Add('')
     $lines.Add('<details>')
     $lines.Add('<summary>🧾 Ergebnisse je Testrechnung</summary>')
@@ -106,7 +106,8 @@ if ($ValidationSummary -and (Test-Path -LiteralPath $ValidationSummary)) {
     $lines.Add('| Plattform | Datei | Validator | Ergebnis |')
     $lines.Add('|---|---|---|---|')
     foreach ($case in $results) {
-        $state = if ($case.IsValid -eq $true) { '✅ gültig' } else { '❌ fehlgeschlagen' }
+        $ok = if ($case.PSObject.Properties['Passed']) { $case.Passed -eq $true } else { $case.IsValid -eq $true }
+        $state = if (-not $ok) { '❌ fehlgeschlagen' } elseif ($case.ExpectedValid -eq $false) { '✅ wie erwartet ungültig (' + $case.ExpectedRule + ')' } else { '✅ gültig' }
         $lines.Add("| $($case.Framework) | $($case.File) | $($case.Validator) | $state |")
     }
     $lines.Add('')

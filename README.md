@@ -16,7 +16,7 @@ Stand 1.0.2: CI-Kandidat. Der bisherige CI-Referenzlauf 50791306201 wurde vom Pr
 | [Prüfstatus](docs/Pruefstatus.md) | Aktueller Stand der technischen Abnahme |
 | [Transferformat](docs/TransferFormat.md) | Technischer Vertrag für die Eingabe-XML |
 
-Für einen Chat-Wechsel kann der aktuelle lokale Arbeitsstand einschließlich nicht eingecheckter Änderungen mit `pwsh -File ./Export-RepositorySnapshot.ps1` exportiert werden (PowerShell 7.4+ und Git). Das ZIP vor Weitergabe auf vertrauliche Inhalte prüfen. Details: [Lokaler Repository-Export](docs/Workflows.md#lokaler-repository-export-für-chat-wechsel).
+Für einen Chat-Wechsel kann der aktuelle lokale Arbeitsstand einschließlich nicht eingecheckter Änderungen mit `pwsh -File ./Export-RepositorySnapshot.ps1` exportiert werden (PowerShell 7.4+ und Git). Der ZIP-Dateiname enthält die ersten zwölf Zeichen des Git-HEADs und bei lokalen Änderungen den Zusatz `-dirty`. Das ZIP vor Weitergabe auf vertrauliche Inhalte prüfen. Details: [Lokaler Repository-Export](docs/Workflows.md#lokaler-repository-export-für-chat-wechsel).
 
 ## Verwendung
 
@@ -66,8 +66,13 @@ Nur in einer isolierten Testumgebung: `DlpXRechnung.exe "Beleg.transfer.xml" "Be
 | ZUGFERD | AUTO (= EN16931), EN16931, EXTENDED | AUTO (= 2.3), 2.0, 2.3 |
 | ZUGFERD | XRECHNUNG | AUTO (= 2.3), 2.3 |
 | XRECHNUNG | AUTO (= XRECHNUNG), XRECHNUNG | AUTO (= 3.0), 3.0 |
+| XRECHNUNG | EXTENSION | AUTO (= 3.0), 3.0 |
 
 Regelwerk AUTO/EN16931/XRECHNUNG: lokale Plausibilitätsprüfung, keine offizielle Laufzeitvalidierung. PEPPOL und nicht implementierte Versionsangaben werden abgelehnt. Keine Zusage für einzelne Patch-Releases. Details, optionale Felder und Grenzen siehe [Transferformat](docs/TransferFormat.md). Ein synthetisches Beispiel ist [sample.transfer.xml](Tests/sample.transfer.xml) (Windows-1252).
+
+## Dateianhänge und XRechnung Extension
+
+Direkte XRechnung unterstützt optional mehrere BG-24-Dateianhänge (PDF, PNG, JPEG, CSV, XLSX, ODS); ausschließlich bei ausdrücklich gewähltem Profil `EXTENSION` zusätzlich XML. Die Transfer-XML liefert `Attachments/Attachment` mit relativem `FilePath` zum Verzeichnis der Transferdatei, Referenz, MIME-Code sowie optionalem Dateinamen und Beschreibung. Keine absoluten Pfade, URLs oder Base64-Eingabe. DlpXRechnung liest und kodiert die bereitgestellten Dateien; die Quelldatei enthält nur Referenzen. `ExportSettings/TransferAttachment` ist optional: NONE (Standard), ORIGINAL (bytegenau, ungefiltert) oder SANITIZED (reduzierte Kopie, keine Anonymisierung); aktive Modi nur mit Extension. Die bereits von DeLaPro erzeugte PDF kann als Anhang mitgeführt werden, ohne PDF-Verarbeitung in der EXE. Höchstens 64 Anhänge und 16 MiB Dateibytes einschließlich Quelltransfer. Kein automatischer Profilwechsel; bestehende CLI unverändert. Empfängerfähigkeit und Datenschutz vor Weitergabe prüfen. Vollständiger Vertrag und Beispiel: [Transferformat](docs/TransferFormat.md#6-eingebettete-dateianhänge-und-xrechnung-extension). KoSIT-Konformität der Erweiterung ist durch CI zu bestätigen.
 
 ## Build
 

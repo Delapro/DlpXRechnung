@@ -18,13 +18,16 @@ namespace DlpXRechnung
         internal static readonly CultureInfo Culture = CultureInfo.InvariantCulture;
         internal static XDocument ReadXml(string path)
         {
+            using (var input = File.OpenRead(path)) return ReadXml(input);
+        }
+        internal static XDocument ReadXml(Stream input)
+        {
             var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 32 * 1024 * 1024 };
-            using (var input = File.OpenRead(path))
             using (var reader = XmlReader.Create(input, settings)) return XDocument.Load(reader);
         }
-        internal static XElement Load(string path)
+        internal static XElement Load(Stream input)
         {
-            var root = ReadXml(path).Root;
+            var root = ReadXml(input).Root;
             if (root == null || root.Name != "DelaproInvoiceTransfer" || (string)root.Attribute("version") != "1.0")
                 throw new InputException("Erwartet: DelaproInvoiceTransfer version=1.0.");
             return root;
@@ -92,6 +95,7 @@ namespace DlpXRechnung
         internal Profile InvoiceProfile;
         internal ZUGFeRDVersion Version;
         internal bool IsXRechnung { get { return InvoiceProfile == Profile.XRechnung; } }
+        internal bool IsExtension { get { return Format == "XRECHNUNG" && ProfileName == "EXTENSION"; } }
         internal static ExportSettings Read(XElement root)
         {
             var s = Transfer.Section(root, "ExportSettings");
@@ -109,9 +113,13 @@ namespace DlpXRechnung
                 case "EN16931": result.InvoiceProfile = Profile.Comfort; break;
                 case "EXTENDED": result.InvoiceProfile = Profile.Extended; break;
                 case "XRECHNUNG": result.InvoiceProfile = Profile.XRechnung; break;
+                case "EXTENSION":
+                    if (format != "XRECHNUNG") throw new InputException("Profil EXTENSION verlangt Format XRECHNUNG.");
+                    // The generator writes the normal XRechnung CIUS. CII postprocessing sets BT-24.
+                    result.InvoiceProfile = Profile.XRechnung; break;
                 default: throw new InputException("Profil nicht unterstuetzt.");
             }
-            if (format == "XRECHNUNG" && !result.IsXRechnung) throw new InputException("Format XRECHNUNG verlangt Profil XRECHNUNG.");
+            if (format == "XRECHNUNG" && !result.IsXRechnung) throw new InputException("Format XRECHNUNG verlangt Profil XRECHNUNG oder EXTENSION.");
             if (version == "" || version == "AUTO") version = format == "XRECHNUNG" ? "3.0" : "2.3";
             if (format == "XRECHNUNG")
             {

@@ -2,7 +2,7 @@
 
 ## 3. Integration in DeLaPro
 
-Bezugsstand: AVX_MAIN.PRG aus dem Dezember-Branch und die am 22.12.2026 gelieferte aktualisierte Fassung. Der zuletzt zur Prüfung gelieferte vollständige AVD_MAIN-Source enthielt noch einen TODO zum EXE-Aufruf; der aktuelle AVD-Integrationsstand ist nicht nachgewiesen. Der verbindliche CLI-Aufruf für die vorgesehene Anbindung lautet:
+Bezugsstand: AVX_MAIN.PRG aus dem Dezember-Branch und die am 22.12.2026 gelieferte aktualisierte Fassung. Der am 22.12.2026 gelieferte DeLaPro-Source enthält den synchronen EXE-Aufruf in AVD_ERechnungExport mittels SwapRunEXE sowie die Prüfung der Ergebnisdatei auf Existenz und Größe. Die numerische Exitcode-Auswertung und die Mock-/Anhangsanbindung sind in diesem Bezugsstand noch nicht implementiert; kein Laufzeitnachweis. Der verbindliche CLI-Aufruf für die vorgesehene Anbindung lautet:
 
 ```bat
 DlpXRechnung.exe "Beleg.transfer.xml" "Beleg.xml"
@@ -67,6 +67,7 @@ Mock-XMLs sind ausschließlich temporäre Testdateien; sie gehen nicht in das Re
 | ZUGFERD | AUTO (= EN16931), EN16931, EXTENDED | AUTO (= 2.3), 2.0, 2.3 | AUTO (= EN16931), EN16931 |
 | ZUGFERD | XRECHNUNG | AUTO (= 2.3), 2.3 | AUTO (= XRECHNUNG), XRECHNUNG, EN16931 |
 | XRECHNUNG | AUTO (= XRECHNUNG), XRECHNUNG | AUTO (= 3.0), 3.0 | AUTO (= XRECHNUNG), XRECHNUNG, EN16931 |
+| XRECHNUNG | EXTENSION | AUTO (= 3.0), 3.0 | AUTO (= XRECHNUNG), XRECHNUNG, EN16931 |
 
 Die Versionen bezeichnen die Writer-/Standardfamilie, nicht eine Garantie für jede Unterversion. Computerhof kennt Version1, Version20, Version23. ZUGFeRD 1.0 wird bewusst nicht angeboten (kein EN16931-Format). 2.1, 2.2, 2.3.x, 2.4+, XRechnung 3.0.2 als explizites Bundle usw. werden nicht stillschweigend umgedeutet. Der Fork bietet kein eigenständiges Peppol-Profil; das DeLaPro-Regelwerk PEPPOL wird deshalb mit verständlichem Fehler abgelehnt. Keine UBL- oder Peppol-Netzwerkübermittlung. XRechnung ist CII, nicht UBL. Auch die Auswahl EN16931 oder XRECHNUNG bezeichnet hier lokale Plausibilitätskontrolle und profilbezogene Writer-Ausgabe, **keine vollständige offizielle Schematron-Validierung**. EN16931 als Regelwerk reduziert nicht die Pflichtfelder des XRechnungsprofils. Die von DeLaPro freie Versionseingabe bleibt unverändert.
 
@@ -83,7 +84,7 @@ Die Transfer-XML `DelaproInvoiceTransfer version="1.0"` wird einschließlich der
 | Payment | Zahlungsziel, Skontofrist und Skontosätze; optionaler Konditionenvereinbarungstext (PaymentTerms, BT-20); Verkäufer-IBAN für SEPA-Überweisung; Kunden-Bankdaten werden nicht als Zahlungsempfängerkonto missbraucht |
 | Totals/Taxes | Kopfwerte unverändert; Kontrolle der Positionen, Steuerbasis, Steuersatz, Steuerbetrag und Endbetrag; kein künstlicher Rundungsausgleich |
 | Lines | fortlaufende LineNo, BEL/BEB-Artikelnummer, Text, Menge, Einzel- und Gesamtpreis, Auftragssteuersatz; Einheit C62 als Annahme für Stück/Anzahl; optionale UnitCode; Charge nur Extended/2.3; reine Textzeilen als Notiz; optionales IsDocumentAllowance für BG-20 |
-| Patient/Meta | Nicht als Rechnungsdaten übernommen (Datenminimierung); freier Positionstext bleibt jedoch unverändert und kann personenbezogene Daten enthalten |
+| Patient/Meta | Nicht als Rechnungsdaten übernommen (Datenminimierung); freier Positionstext bleibt jedoch unverändert und kann personenbezogene Daten enthalten. Expliziter ORIGINAL-Anhang enthält auch diese Abschnitte. |
 
 **Vor Freigabe zwingend mit realen Rechnungen prüfen:**
 
@@ -121,3 +122,70 @@ Weitere optionale, rückwärtskompatible Felder (der gelieferte AVX-Source liefe
 
 Es wurden keine neuen Datenbankfelder oder Änderungen an AVX_MAIN.PRG in diesem Projekt vorgenommen. Die weiteren optionalen Felder sind vorbereitete Erweiterungen, keine Behauptung über vorhandene Felder. Für die notwendige Stammdatenanbindung und fachliche Sonderfälle ist eine separate kleine PRG-Änderung anhand der tatsächlichen Daten erforderlich.
 
+
+## 6. Eingebettete Dateianhänge und XRechnung Extension
+
+Die bisherige CLI und `DelaproInvoiceTransfer version="1.0"` bleiben erhalten. Nur das direkte Format XRECHNUNG unterstützt diese Erweiterung. `Profile=EXTENSION` wird ausdrücklich gewählt, Version `3.0` oder `AUTO`, nicht automatisch durch Anhänge aktiviert. ZUGFERD einschließlich Profil XRECHNUNG bleibt unverändert. Die reguläre BT-24-Kennung lautet `urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0`; die Extension lautet:
+
+```text
+urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0
+```
+
+### Optionale Transferfelder
+
+Die folgenden zwei XML-Fragmente gehören innerhalb der vorhandenen Wurzel auf Abschnittsebene; `ExportSettings` wird ergänzt, nicht dupliziert. Alle bisherigen Rechnungsabschnitte bleiben erforderlich. Beispiel mit einem CSV-Anhang (synthetische Daten):
+
+```xml
+<ExportSettings>
+  <Format>XRECHNUNG</Format>
+  <Profile>EXTENSION</Profile>
+  <Version>3.0</Version>
+  <ValidationRules>XRECHNUNG</ValidationRules>
+  <TransferAttachment>SANITIZED</TransferAttachment>
+</ExportSettings>
+<Attachments>
+  <Attachment>
+    <IssuerAssignedID>DOC-1</IssuerAssignedID>
+    <Name>Zusätzliche Übersicht</Name>
+    <MimeCode>text/csv</MimeCode>
+    <FilePath>Anlagen/uebersicht.csv</FilePath>
+    <FileName>uebersicht.csv</FileName>
+  </Attachment>
+</Attachments>
+```
+
+`Attachments` ist optional; darin null bis mehrere `Attachment`-Elemente. `IssuerAssignedID`, `MimeCode`, `FilePath` sind Pflicht, `Name` und `FileName` optional. Ohne `FileName` gilt der letzte Teil von `FilePath` als eingebetteter Dateiname. `FilePath` ist relativ zum Verzeichnis der Transfer-XML, nicht zum Arbeitsverzeichnis des Prozesses. Als Verzeichnistrenner ausschließlich `/` verwenden (auch unter Windows). Keine absoluten Pfade, UNC-/Netzlaufwerke unter Windows, URLs, `.`/`..`, leeren Pfadsegmente, Steuerzeichen, Windows-Gerätenamen, Alternate Data Streams oder Symlinks/Junctions. Referenzen, Dateinamen und Quellpfade müssen innerhalb der Rechnung eindeutig sein (ohne Beachtung der Groß-/Kleinschreibung). Keine Kollision mit Ein-/Ausgabe- oder Logdatei. `DLP-TRANSFER-XML` ist reserviert. Unbekannte Felder (einschließlich `ContentBase64`) und Mehrfachfelder werden abgelehnt.
+
+DeLaPro stellt die gewünschten Dateien vor dem Aufruf in einem geschützten lokalen Transferverzeichnis bereit; DlpXRechnung liest sie und kodiert die Bytefolge erst für BG-24 als Base64. Keine Base64-Nutzdaten in der Transfer-XML. Maximal 64 Anhänge und insgesamt 16 MiB Dateibytes inklusive einer eventuell eingebetteten Transferdatei; zusätzlich bleibt die XML-Reader-Grenze von 32 Mi Zeichen wirksam. Leere Dateien werden abgelehnt. Die MIME-Codes müssen exakt der Liste entsprechen; bei XML wird die Wohlgeformtheit ohne DTD/externe Entitäten geprüft, andere Dateitypen werden nicht inhaltlich interpretiert oder auf Schadsoftware geprüft. Der Aufrufer verantwortet den tatsächlichen Dateityp und sichere Inhalte. Nur aus einem vertrauenswürdigen, zugriffsgeschützten Arbeitsverzeichnis verarbeiten, keine fremden oder gleichzeitig veränderten Dateien. Die Pfadprüfung ist keine Betriebssystem-Sandbox: Hardlinks, Mounts und konkurrierende Pfadänderungen können nicht plattformübergreifend sicher ausgeschlossen werden. Keine frei beschreibbaren oder gemeinsam mit nicht vertrauenswürdigen Prozessen genutzten Transferverzeichnisse verwenden.
+
+| Datei | MIME-Code | Profil |
+|---|---|---|
+| PDF | application/pdf | XRECHNUNG und EXTENSION |
+| PNG | image/png | beide |
+| JPEG | image/jpeg | beide |
+| CSV | text/csv | beide |
+| XLSX | application/vnd.openxmlformats-officedocument.spreadsheetml.sheet | beide |
+| ODS | application/vnd.oasis.opendocument.spreadsheet | beide |
+| XML | application/xml | nur EXTENSION |
+
+AVX_MAIN und AVD_MAIN sind für diese neuen Transferfelder noch anzupassen; dieses Paket ändert ausschließlich DlpXRechnung. Die originale Druck-PDF kann als normaler PDF-Anhang (z. B. Referenz `DLP-INVOICE-PDF`) übergeben werden. DlpXRechnung erstellt/konvertiert/prüft keine PDF; ihre Bytes bleiben unverändert. DeLaPro muss die PDF vor der Erzeugung der Transferdatei bereitstellen. Bei regulärer XRechnung sind PDF-Anhänge möglich, ohne Extension zu wählen. Anhangsinhalte sind ergänzend, nicht Ersatz für die strukturierten Rechnungsdaten. Empfangsfähigkeit und Zustimmung des Empfängers zur Extension vorab klären.
+
+### Optionaler Quelltransfer
+
+| `ExportSettings/TransferAttachment` | Bedeutung |
+|---|---|
+| NONE (Standard bei fehlendem Feld) | Kein automatischer Quellanhang |
+| ORIGINAL | Exakte Bytes der eingelesenen Transferdatei einschließlich Encoding, Zeilenenden, Patient, Meta und sämtlicher weiterer Inhalte; nur EXTENSION, Warnung auf stderr und optionalem Log |
+| SANITIZED | Neu erzeugte UTF-8-Kopie aus expliziter Positivliste; nur EXTENSION |
+
+Beide aktiven Modi verwenden Referenz `DLP-TRANSFER-XML`, Dateiname `source.transfer.xml`, MIME `application/xml`. ORIGINAL ist für bewusst freigegebene, kontrollierte Fälle; kann personenbezogene Gesundheitsdaten und interne Metadaten enthalten und interne relative Dateipfade enthalten. Weitere XML-Anhänge sind zulässig; die Transferdatei enthält nur Referenzen und nicht nochmals die Dateibytes. ORIGINAL ist keine datenschutzgerechte Standardeinstellung. Die Eingabe während der Konvertierung nicht ändern.
+
+SANITIZED entfernt Patient, Meta, unbekannte Felder und Attribute, Kommentare und Verarbeitungsanweisungen; interne Head-Felder OrderNo/OrderPart/OrderDate sowie nicht für diese XRechnung benötigte Payment-IBAN/BIC und Positionsfelder Private/PriceType/PosNo/Charge werden nicht übernommen. Die Liste der verbleibenden Felder steht verbindlich in `CiiAttachmentProcessor.Sanitize`. Die Kopie setzt TransferAttachment auf NONE, um keine erneute Selbsteinbettung auszulösen. Sie ist eine reduzierte, erneut verarbeitbare Transferdatei, kein vollständiger Originalersatz: Interne Auftragsnotiz und ursprüngliche Anhangspfade fehlen. Die öffentliche Anhangsreferenz (ID, MIME-Code, optionale Beschreibung) bleibt erhalten; FilePath wird auf den öffentlichen eingebetteten Dateinamen reduziert, ohne Nutzdaten zu duplizieren. Namen, Kontaktdaten, Steuer-/Bankdaten des Verkäufers und notwendige Rechnungsidentifikatoren sowie Freitexte und Leistungsbeschreibungen können weiterhin personenbezogen sein. SANITIZED ist **keine Anonymisierung** und untersucht Freitext oder andere Anhänge nicht. DeLaPro muss vor Weitergabe den Zweck, die Empfängerberechtigung und Datenminimierung prüfen. Für interne Reproduktion ist eine separat geschützte Archivierung oft ausreichend.
+
+### Reproduktion aus einer Extension-Rechnung
+
+Bei ORIGINAL die Original-Transferdatei unter einem nicht kollidierenden lokalen Namen extrahieren. Über den eindeutigen `IssuerAssignedID` die übrigen BG-24-Anhänge zuordnen und jeweils unter dem im Original angegebenen relativen `FilePath` bereitstellen (auch wenn `FileName` abweicht). Bei SANITIZED können die Anhangsdateien direkt neben der reduzierten Transferdatei unter ihrem eingebetteten `filename` abgelegt werden. Eine erneute Verarbeitung von ORIGINAL erzeugt erneut den Original-Quellanhang; SANITIZED setzt den Modus auf NONE, um Selbsteinbettung zu vermeiden. Extraktion nur nach erneuter Pfad-/Kollisionsprüfung in ein neues geschütztes Verzeichnis. Keine Extraktionsfunktion Bestandteil der EXE; die Tests rekonstruieren synthetische Dateien und vergleichen SHA-256. Die reduzierte Variante ist kein byteidentischer Rechnungsersatz.
+
+### Ausgabe und Kontrolle
+
+Die CII-Struktur enthält je Anhang `ram:AdditionalReferencedDocument` in `ram:ApplicableHeaderTradeAgreement`, mit `ram:IssuerAssignedID` (BT-122), `ram:TypeCode` = 916, optional `ram:Name` (BT-123) und `ram:AttachmentBinaryObject` (BT-125) mit `mimeCode`/`filename`. Das Postprocessing setzt BT-24 ausschließlich bei expliziter Extension, nach der bestehenden Generator-Kontrolllesung. Endgültige XML nochmals lesen, Anzahl, Metadaten und SHA-256 der dekodierten Bytes prüfen, die beabsichtigten Änderungen zurücknehmen und restlichen CII-Baum vergleichen. Erst danach die Ausgabe atomar veröffentlichen. Fehlerhafte Eingabe/Profilkombination/Pfadsyntax: Exitcode 3; fehlende oder nicht lesbare Anhangsdatei: Exitcode 4; kein Überschreiben des Ziels. Mock prüft auch den Anhangsvertrag, bettet aber nichts ein. Keine zusätzlichen Abhängigkeiten oder CLI-Optionen. Die ursprüngliche lokale Betrags-/Profilprüfung bleibt verpflichtend; die Extension- und Anhangskonformität muss zusätzlich durch die reguläre KoSIT-CI bestätigt werden (BR-CL-24 und BR-DEX-01).
