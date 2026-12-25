@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="Windows-1252"?>
+<!-- Synthetische Testdatei, kein realer Beleg -->
+<DelaproInvoiceTransfer version="2.0">
+  <ExportSettings>
+    <Format>XRECHNUNG</Format>
+    <Profile>EXTENSION</Profile>
+    <Version>AUTO</Version>
+    <ValidationRules>XRECHNUNG</ValidationRules>
+  </ExportSettings>
+  <Head>
+    <InvoiceNo>2612001002</InvoiceNo>
+    <InvoiceDate>2026-12-25</InvoiceDate>
+    <OrderNo>123456</OrderNo>
+    <OrderPart>1</OrderPart>
+    <OrderDate>2026-12-20</OrderDate>
+    <DeliveryDate>2026-12-24</DeliveryDate>
+    <CustomerNo>001</CustomerNo>
+    <Currency>EUR</Currency>
+    <DocumentType>380</DocumentType>
+    <BuyerReference>-</BuyerReference>
+  </Head>
+  <Seller>
+    <Name>Musterlabor GmbH</Name>
+    <Name2>Dentaltechnik Muster</Name2>
+    <LegalRegistrationID>HRB 12345</LegalRegistrationID>
+    <LegalRegistrationSchemeID></LegalRegistrationSchemeID>
+    <VatId>DE123456789</VatId>
+    <TaxNo></TaxNo>
+    <LegalInformation>Geschäftsführung: Muster</LegalInformation>
+    <ElectronicAddress>rechnung@example.invalid</ElectronicAddress>
+    <ElectronicAddressSchemeID>EM</ElectronicAddressSchemeID>
+    <Street>Musterstraße 1</Street>
+    <AddressLine2>Gebäude A</AddressLine2>
+    <AddressLine3>2. OG</AddressLine3>
+    <City>Musterstadt</City>
+    <Zip>12345</Zip>
+    <Region>Berlin</Region>
+    <Country>DE</Country>
+    <ContactName>Rechnungsstelle</ContactName>
+    <ContactPhone>+49 30 123456</ContactPhone>
+    <ContactEMail>kontakt@example.invalid</ContactEMail>
+    <Identifiers>
+      <Identifier>
+        <ID>LAB-001</ID>
+        <SchemeID></SchemeID>
+      </Identifier>
+      <Identifier>
+        <ID>LAB-002</ID>
+        <SchemeID></SchemeID>
+      </Identifier>
+    </Identifiers>
+  </Seller>
+  <Buyer>
+    <CustomerNo>001</CustomerNo>
+    <Name>Musterpraxis</Name>
+    <Name2></Name2>
+    <Street>Beispielweg 2</Street>
+    <Zip>12345</Zip>
+    <City>Musterstadt</City>
+    <Country>DE</Country>
+    <VatId></VatId>
+    <ElectronicAddress>praxis@example.invalid</ElectronicAddress>
+    <ElectronicAddressSchemeID>EM</ElectronicAddressSchemeID>
+  </Buyer>
+  <Patient>
+    <PatientName></PatientName>
+    <Behandler></Behandler>
+  </Patient>
+  <Payment>
+    <PaymentMeansCode>58</PaymentMeansCode>
+    <PaymentMeansText>SEPA-Überweisung</PaymentMeansText>
+    <BankAccounts>
+      <BankAccount>
+        <AccountID>DE89370400440532013000</AccountID>
+        <AccountName>Musterlabor GmbH</AccountName>
+        <BIC>COBADEFFXXX</BIC>
+      </BankAccount>
+      <BankAccount>
+        <AccountID>DE12500105170648489890</AccountID>
+        <AccountName>Musterlabor GmbH</AccountName>
+        <BIC>INGDDEFFXXX</BIC>
+      </BankAccount>
+    </BankAccounts>
+    <SkontoTage>0.0000</SkontoTage>
+    <SkontoLeis>0.0000</SkontoLeis>
+    <SkontoMat>0.0000</SkontoMat>
+    <ZielTage>14.0000</ZielTage>
+    <PaymentTerms>Bitte innerhalb von 14 Tagen zahlen.</PaymentTerms>
+  </Payment>
+  <Totals>
+    <NetAmount>100.0000</NetAmount>
+    <TaxAmount>7.0000</TaxAmount>
+    <GrossAmount>107.0000</GrossAmount>
+  </Totals>
+  <Taxes>
+    <VatRate>7.0000</VatRate>
+    <TaxBase>100.0000</TaxBase>
+    <TaxAmount>7.0000</TaxAmount>
+    <TaxCategory>S</TaxCategory>
+  </Taxes>
+  <Lines>
+    <Line>
+      <LineNo>1.0000</LineNo>
+      <PosNo>1</PosNo>
+      <ItemNo>TEST</ItemNo>
+      <Description>Dentale Laborleistung &amp; Material</Description>
+      <Quantity>1.0000</Quantity>
+      <UnitPrice>100.0000</UnitPrice>
+      <LineAmount>100.0000</LineAmount>
+      <VatRate>7.0000</VatRate>
+      <IsDocumentAllowance>false</IsDocumentAllowance>
+      <PriceType>1</PriceType>
+      <Private></Private>
+      <Charge></Charge>
+    </Line>
+  </Lines>
+  <Meta>
+    <Source>DeLaPro</Source>
+    <CreatedAt>2026-12-25 19:00:00</CreatedAt>
+    <OrderRecNo>123</OrderRecNo>
+    <PrintForm>1.0000</PrintForm>
+    <TypeCodeSource>AUTO</TypeCodeSource>
+    <InvoiceComments>
+      <Comment>DeLaPro – synthetischer Test</Comment>
+      <Comment>Transferformat: 2.0</Comment>
+    </InvoiceComments>
+  </Meta>
+</DelaproInvoiceTransfer>

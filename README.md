@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/Delapro/DlpXRechnung/actions/workflows/ci.yml/badge.svg)](https://github.com/Delapro/DlpXRechnung/actions/workflows/ci.yml)
 
-CLI-Konverter für ZUGFeRD-/Factur-X- und XRechnungs-XML (CII) aus dem dokumentierten DeLaPro-Transferformat. Apache-2.0. **Keine PDF-Verarbeitung.**
+CLI-Konverter für ZUGFeRD-/Factur-X- und XRechnungs-XML (CII) aus dem dokumentierten DeLaPro-Transferformat 2.0. Apache-2.0. **Keine PDF-Verarbeitung.**
 
 Stand 1.0.2: CI-Kandidat. Der bisherige CI-Referenzlauf 50791306201 wurde vom Projektverantwortlichen als erfolgreich bestätigt; den aktuellen Stand der Abnahme siehe [Prüfstatus](docs/Pruefstatus.md). Keine fachliche Produktivfreigabe allein aus einem grünen CI-Lauf ableiten.
 
@@ -130,6 +130,6 @@ Erst nach erfolgreicher CI und fachlicher Abnahme `git tag v1.0.2` und `git push
 
 ## Abnahme und Grenzen
 
-Die AVX-Datenzuordnung berücksichtigt jetzt optional Konditionenvereinbarungstexte (BT-20) und gekennzeichnete Dokumentennachlässe (BG-20); vorhandene Steuerkategorien S/Z/E und Skontologik bleiben unverändert. Siehe [Transferformat](docs/TransferFormat.md). Verkäufer-Platzhalter, Ursprungsrechnungsreferenz, weitere Steuerkategorien, abweichende Skontobasen, Lastschrift und Mehrfach-Teilaufträge bleiben bekannte Integrationsgrenzen. Die neue Zuordnung ist durch die CI und tatsächliche AVX-Exporte noch zu bestätigen. Die separate PDF-Einbettung per Syncfusion/EMBDXREC bleibt unverändert. Die feste Factur-X-Metadatenversion im bisherigen PS1 muss separat für ältere ZUGFeRD-XML-Versionen geprüft werden. Keine Produktivfreigabe allein aus einem grünen Smoke-Test ableiten.
+Ausschließlich Transferformat 2.0: BTV-Verkäuferstammdaten, Kennungen und Schemas, getrennte elektronische Adressen und Kontakt-E-Mail, explizite Zahlungsart 10/30/58 mit allen Verkäuferkonten, Ursprungsrechnungsreferenz und optionale Belegkommentare. Version 1.0 wird abgelehnt. Die Programmversion bleibt 1.0.2; CLI, Mock-Marker und Profilversionen ändern sich nicht. Siehe [Transferformat](docs/TransferFormat.md) und [synthetisches AVX-Beispiel](Tests/AVX_Transfer_2_0_Beispiel.xml). Vorhandene Steuerkategorien S/Z/E, Skontologik und Dokumentennachlässe bleiben unverändert. Stornofachlogik, weitere Steuerkategorien, abweichende Skontobasen, Lastschrift und Mehrfach-Teilaufträge bleiben Integrationsgrenzen. Die neue Zuordnung ist durch die CI und tatsächliche AVX-Exporte noch zu bestätigen. Die separate PDF-Einbettung per Syncfusion/EMBDXREC bleibt unverändert. Die feste Factur-X-Metadatenversion im bisherigen PS1 muss separat für ältere ZUGFeRD-XML-Versionen geprüft werden. Keine Produktivfreigabe allein aus einem grünen Smoke-Test ableiten.
 
 [LICENSE](LICENSE) · [NOTICE](NOTICE) · [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES.txt) · [CHANGELOG](CHANGELOG.md)

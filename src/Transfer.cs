@@ -28,9 +28,42 @@ namespace DlpXRechnung
         internal static XElement Load(Stream input)
         {
             var root = ReadXml(input).Root;
-            if (root == null || root.Name != "DelaproInvoiceTransfer" || (string)root.Attribute("version") != "1.0")
-                throw new InputException("Erwartet: DelaproInvoiceTransfer version=1.0.");
+            if (root == null || root.Name != "DelaproInvoiceTransfer" || (string)root.Attribute("version") != "2.0")
+                throw new InputException("Erwartet: DelaproInvoiceTransfer version=2.0.");
+            CheckCardinality(root, "", 0);
+            // Legacy fields are not part of 2.0. Reject them rather than use or silently ignore them.
+            RejectLegacy(root, "Seller", "IBAN BIC BankName EMail Phone Fax");
+            RejectLegacy(root, "Buyer", "EMail");
+            RejectLegacy(root, "Payment", "IBAN BIC");
             return root;
+        }
+        private static void RejectLegacy(XElement root, string section, string fields)
+        {
+            var parent = root.Element(section);
+            if (parent != null && fields.Split(' ').Any(f => parent.Element(f) != null))
+                throw new InputException("Transfer 2.0: nicht mehr zulaessige Felder in " + section + ".");
+        }
+        private static void CheckCardinality(XElement parent, string path, int depth)
+        {
+            if (depth > 32) throw new InputException("Transfer-XML zu tief verschachtelt.");
+            foreach (var group in parent.Elements().GroupBy(e => e.Name))
+            {
+                var childPath = path + "/" + group.Key;
+                bool repeated = childPath == "/Seller/Identifiers/Identifier" || childPath == "/Payment/BankAccounts/BankAccount" ||
+                    childPath == "/Lines/Line" || childPath == "/Attachments/Attachment" || childPath == "/Meta/InvoiceComments/Comment";
+                if (!repeated && group.Count() > 1) throw new InputException("Mehrfaches Feld oder Gruppe: " + childPath);
+                foreach (var child in group) CheckCardinality(child, childPath, depth + 1);
+            }
+        }
+        internal static XElement[] Group(XElement parent, string name, string item)
+        {
+            var groups = parent.Elements(name).ToArray();
+            if (groups.Length > 1) throw new InputException("Mehrfache Gruppe: " + name);
+            if (groups.Length == 0) return new XElement[0];
+            if (groups[0].Elements().Any(e => e.Name != item) ||
+                groups[0].Nodes().OfType<XText>().Any(t => !string.IsNullOrWhiteSpace(t.Value)))
+                throw new InputException("Ungueltige Gruppe: " + name);
+            return groups[0].Elements(item).ToArray();
         }
         internal static XElement Section(XElement parent, string name)
         {

@@ -113,10 +113,13 @@ namespace DlpXRechnung
             if (!EqualsOption(Path.GetExtension(input), ".xml") || !EqualsOption(Path.GetExtension(output), ".xml")) throw new ArgumentException("XML-Dateien erwartet.");
             XElement root;
             CiiAttachmentProcessor attachments;
+            CiiTransferData data;
             using (var source = File.OpenRead(input))
             {
                 root = Transfer.Load(source);
-                attachments = CiiAttachmentProcessor.Prepare(root, ExportSettings.Read(root), source, input, output, logFile);
+                var settings = ExportSettings.Read(root);
+                data = new CiiTransferData(root, settings);
+                attachments = CiiAttachmentProcessor.Prepare(root, settings, source, input, output, logFile);
             }
             if (attachments.IncludesOriginal)
             {
@@ -128,7 +131,9 @@ namespace DlpXRechnung
             WriteAtomic(output, temp =>
             {
                 summary = generator.Generate(root, temp); // Existing generator control-read first.
+                data.Apply(temp); // Transfer 2.0 header groups, with serialized control-read.
                 attachments.Apply(temp); // Check final BT-24, attachments and unchanged invoice before publication.
+                data.FinalizeInvoice(temp, BuildIdentity, summary); // Explicit comments; verify unchanged CII again.
             });
             var message = "OK: CII-XML erzeugt (" + summary + "). Lokale Plausibilitätsprüfung, keine offizielle Validierung.";
             if (!quiet) Console.WriteLine(message); Log(message);
@@ -236,7 +241,8 @@ DlpXRechnung <Transfer-XML> <Rechnungs-XML> [Optionen]
                    Bei Fehler keine Zieldatei erzeugen/überschreiben
   --               Ende der Optionen
 
-Transfer: DelaproInvoiceTransfer version=1.0; XML-Encoding laut Deklaration.
+Transfer: DelaproInvoiceTransfer version=2.0; XML-Encoding laut Deklaration.
+PaymentMeansCode 10 / 30 / 58; BankAccounts nur fuer 30/58.
 ExportSettings: ZUGFERD / XRECHNUNG; EN16931 / EXTENDED / XRECHNUNG / EXTENSION;
 EXTENSION nur Format XRECHNUNG, Version 3.0 (oder AUTO).
 Optionale BG-24-Anhänge: Attachments/Attachment (relativer FilePath), nur Format XRECHNUNG.

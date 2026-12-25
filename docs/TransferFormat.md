@@ -47,7 +47,7 @@ NET11: dieselben Optionen mit `dotnet DlpXRechnung.dll`. DelaproAutomate soll di
 | 4 | Simulierter Datei-/I/O-Fehler |
 | 5 | Simulierter Generatorfehler |
 
-Die Option ist ausschließlich mit `--mock` erlaubt, höchstens einmal. Andere Werte (einschließlich 1), fehlende oder nichtnumerische Werte führen zu Exitcode 2. Die vorhandenen Dateipfad-, Options- und Logregeln gelten unverändert. Nach Freigabe wird die Eingabe mit `Transfer.Load` (sicherer XML-Reader, Encoding, Wurzel/Version), `ExportSettings.Read` (unterstützte Optionen) sowie `Transfer.Section`, `Required` und `Date` geprüft: genau je ein Abschnitt Head, Seller, Buyer, Payment, Totals, Taxes und Lines, Rechnungsnummer und gültiges Rechnungsdatum, mindestens ein Line-Element und keine anderen Kindelemente in Lines. Keine vollständige Pflichtfeld-, Summen-, Bankdaten- oder fachliche Validierung. Patient/Meta werden nicht ausgewertet. Reale CLI-/Eingabe-/Logfehler gehen einer Fehlersimulation vor; bei nicht lesbarer Eingabe gilt z.B. 4 statt eines angeforderten 5. Bei einem simulierten Fehler erfolgt bewusst kein Schreibversuch auf das Ausgabeziel (auch keine Prüfung seiner Schreibbarkeit). Bei Erfolg gelten die reguläre temporäre Dateierzeugung und atomare Ersetzung; reale I/O-Fehler werden wie bisher gemeldet.
+Die Option ist ausschließlich mit `--mock` erlaubt, höchstens einmal. Andere Werte (einschließlich 1), fehlende oder nichtnumerische Werte führen zu Exitcode 2. Die vorhandenen Dateipfad-, Options- und Logregeln gelten unverändert. Nach Freigabe wird die Eingabe mit `Transfer.Load` (sicherer XML-Reader, Encoding, Wurzel/Version), `ExportSettings.Read` (unterstützte Optionen) sowie `Transfer.Section`, `Required` und `Date` geprüft: genau je ein Abschnitt Head, Seller, Buyer, Payment, Totals, Taxes und Lines, Rechnungsnummer und gültiges Rechnungsdatum, mindestens ein Line-Element und keine anderen Kindelemente in Lines. Keine vollständige Pflichtfeld-, Summen-, Bankdaten- oder fachliche Validierung. Patient/Meta werden fachlich nicht ausgewertet; die Reader-Kardinalitätsprüfung gilt auch dort. Der Eingabevertrag ist 2.0; die separate Mock-Marker-Version bleibt 1.0. Reale CLI-/Eingabe-/Logfehler gehen einer Fehlersimulation vor; bei nicht lesbarer Eingabe gilt z.B. 4 statt eines angeforderten 5. Bei einem simulierten Fehler erfolgt bewusst kein Schreibversuch auf das Ausgabeziel (auch keine Prüfung seiner Schreibbarkeit). Bei Erfolg gelten die reguläre temporäre Dateierzeugung und atomare Ersetzung; reale I/O-Fehler werden wie bisher gemeldet.
 
 Erfolgsausgabe (UTF-8 ohne BOM, XML-Deklaration, keine Rechnungsdaten):
 
@@ -73,50 +73,70 @@ Die Versionen bezeichnen die Writer-/Standardfamilie, nicht eine Garantie für j
 
 ## 5. AVX-Datenzuordnung und fachliche Grenzen
 
-Die Transfer-XML `DelaproInvoiceTransfer version="1.0"` wird einschließlich der Windows-1252-Deklaration gelesen; Zahlen mit Punkt und vier Nachkommastellen, Datumswerte yyyy-MM-dd. DTD/externe Entitäten sind deaktiviert. Kein neues Transferformat für normale Rechnungen.
+Verbindlich ist ausschließlich `DelaproInvoiceTransfer version="2.0"` (BTV-Stammdatenanbindung, Spezifikation vom 25.12.2026). Version 1.0 wird mit Exitcode 3 abgelehnt, auch im Mock. Windows-1252/CRLF sowie UTF-8, Zahlen mit Dezimalpunkt und Datum yyyy-MM-dd bleiben möglich. Der sichere Reader verbietet DTD/externe Entitäten, mehr als 32 Mi Zeichen und tiefere Verschachtelung als 32 Ebenen. Nicht wiederholbare Felder und Gruppen dürfen nicht mehrfach vorkommen; leere optionale Skalare gelten als nicht geliefert. Wiederholbar sind Identifier, BankAccount, Line, Attachment und Comment in den jeweils vorgesehenen Gruppen. Beispiele: [Smoke-Fixture](../Tests/sample.transfer.xml) und [geliefertes synthetisches AVX-Beispiel](../Tests/AVX_Transfer_2_0_Beispiel.xml). Letzteres ist ein Reader-/Mapping-Test, keine zugesicherte gültige Rechnung.
 
 | AVX-Abschnitt | Umsetzung |
 |---|---|
-| ExportSettings | Format, Profil, Version, Regelwerk wie oben |
-| Head | Rechnungsnummer, Rechnungsdatum, Währung, Belegart aus UNTDID 1001, BT-10, Lieferdatum; interne Auftragsnummer/Teil als Notiz (nicht als erfundene Käuferbestellung) |
-| Seller | Name/Name2, Anschrift, Land, Steueridentifikation, Kontakt, E-Mail, Zahlungskonto |
-| Buyer | Kundennummer, Name/Name2, Anschrift, Land, E-Mail; optionale USt-IdNr. |
-| Payment | Zahlungsziel, Skontofrist und Skontosätze; optionaler Konditionenvereinbarungstext (PaymentTerms, BT-20); Verkäufer-IBAN für SEPA-Überweisung; Kunden-Bankdaten werden nicht als Zahlungsempfängerkonto missbraucht |
+| ExportSettings | Unveränderte Format-/Profil-/Versionskombinationen; keine automatischen Profilwechsel |
+| Head | Rechnungsnummer, Datum, Währung (ISO 4217), Belegart, BT-10 und Lieferdatum; interne Auftragsnummer/Teil als Notiz, tatsächliche Käuferbestellung nur explizit |
+| Seller | BT-27 bis BT-43 und BT-162 gemäß nachstehender Tabelle |
+| Buyer | Kundennummer (BT-46), Name/Name2, Anschrift, Land, optionale USt-IdNr. (BT-48), explizite elektronische Adresse BT-49/49-1 |
+| Payment | Explizite Zahlungsart BT-81/82, wiederholbare BG-17, unveränderte numerische Skonto-/Fälligkeitslogik und PaymentTerms BT-20 |
 | Totals/Taxes | Kopfwerte unverändert; Kontrolle der Positionen, Steuerbasis, Steuersatz, Steuerbetrag und Endbetrag; kein künstlicher Rundungsausgleich |
-| Lines | fortlaufende LineNo, BEL/BEB-Artikelnummer, Text, Menge, Einzel- und Gesamtpreis, Auftragssteuersatz; Einheit C62 als Annahme für Stück/Anzahl; optionale UnitCode; Charge nur Extended/2.3; reine Textzeilen als Notiz; optionales IsDocumentAllowance für BG-20 |
-| Patient/Meta | Nicht als Rechnungsdaten übernommen (Datenminimierung); freier Positionstext bleibt jedoch unverändert und kann personenbezogene Daten enthalten. Expliziter ORIGINAL-Anhang enthält auch diese Abschnitte. |
+| Lines | Bisherige Positionen, Einheiten, Steuer-, Rabatt- und Betragsregeln bleiben |
+| Patient/Meta | Keine Patientendaten oder interne Meta-Felder in CII übernehmen; ausschließlich ausdrücklich freigegebene Belegkommentare (siehe unten). ORIGINAL enthält die unveränderte Quelldatei. |
 
-**Vor Freigabe zwingend mit realen Rechnungen prüfen:**
+### Verkäuferstammdaten und elektronische Adressen
 
-* `AVX_MAIN.PRG` enthält Verkäufer-Platzhalter (Name, Straße, IBAN DE50, Kontakte). Diese müssen durch die tatsächlichen Laborstammdaten ersetzt werden. Die EXE weist Platzhalter/ungültige IBAN zurück. Kein Ersatz durch fiktive Daten. Die Zuordnung Rechnungsdatum=Auftrag->Datum und Lieferdatum=LieferTerm ist bereits in AVX enthalten und dort fachlich zu bestätigen.
-* Kopfsteuer wird gemäß der vorhandenen AVD-Rechnungsberechnung aus Auftrag->MwSt übernommen. Bei abweichenden Positionssteuersätzen erscheint ein Hinweis. Echte gemischt besteuerte Rechnungen werden nicht automatisch abgebildet. Beträge müssen mit dem gedruckten Beleg übereinstimmen. Positionseinheiten, Vorzeichen bei Storno, Preise und Textzeilen fachlich prüfen. Kein selbständiges Neuberechnen oder Erfinden von Rabatten.
-* Unterschiedliches Leistungs-/Materialskonto lässt sich aus `PriceType` nicht ableiten (DeLaPro-Preisart, keine Materialklassifikation). Die gleich hohen Sätze werden als Skonto auf den Rechnungsbetrag ausgegeben; bei unterschiedlichen Sätzen sind die optionalen Bruttobasen erforderlich. Ob das mit den konkreten AVD-Skontobasen übereinstimmt, muss geprüft werden.
-* Bei XRechnung werden E-Mail-Adressen als elektronische Adressen (EM) und Verkäuferkontakt, BT-10 und Geschäftsprozesskennung verlangt. AVX übernimmt die Leitweg-ID-Pflichtprüfung; diese Information selbst ist in der Transfer-XML nicht enthalten. Mehrere E-Mail-Adressen sind nicht automatisch als eine elektronische Adresse verwendbar.
-* Für Belegarten 381/384 wird eine echte Ursprungsrechnungsreferenz verlangt; DeLaPro liefert sie bisher nicht. Dies ist eine konservative Entscheidung des Konverters (auch bei 381); bei einer unabhängigen Gutschrift wäre die fachliche Regel separat festzulegen. Vorzeichen werden nicht pauschal umgedreht. Die bestehende Schnittstelle erlaubt keine eindeutige Abbildung von Storno/Gutschrift in jedem Fall.
-* Für 0% Umsatzsteuer kann nicht automatisch zwischen Nullsteuersatz, Steuerbefreiung, Reverse Charge usw. unterschieden werden. Explizites Z oder E ist erforderlich. Andere Steuerkategorien noch nicht implementiert.
-* SEPA-Überweisung (Zahlungsart 58) ist die Annahme, weil keine SEPA-Gläubiger-ID oder Mandatsreferenz geliefert wird. Lastschrift, Vorauszahlungen, Zahlungsabzüge, Sammelrechnung über mehrere Teilaufträge und sonstige Sonderfälle müssen bei Bedarf im AVX-Vertrag ausdrücklich ergänzt werden. Keine ungeprüfte Produktivfreigabe.
+| Transferfeld unter Seller | BT / CII-Zuordnung | Kardinalität |
+|---|---|---|
+| Name | BT-27 / Name | 1 |
+| Name2 | BT-28 / SpecifiedLegalOrganization/TradingBusinessName | 0..1 |
+| Identifiers/Identifier/ID, SchemeID | BT-29/29-1 / ID ohne Schema, GlobalID mit schemeID | 0..n Kennungsgruppen, je ID Pflicht |
+| LegalRegistrationID, LegalRegistrationSchemeID | BT-30/30-1 / SpecifiedLegalOrganization/ID und schemeID | 0..1; Schema nur mit ID |
+| VatId, TaxNo | BT-31/32 / SpecifiedTaxRegistration/ID (VA bzw. FC) | je 0..1 |
+| LegalInformation | BT-33 / Description | 0..1 |
+| ElectronicAddress, ElectronicAddressSchemeID | BT-34/34-1 / URIUniversalCommunication/URIID und schemeID | gemeinsam, XRechnung Pflicht |
+| Street, AddressLine2, AddressLine3 | BT-35/36/162 / LineOne/Two/Three | je 0..1 |
+| City, Zip, Region, Country | BT-37/38/39/40 / CityName/PostcodeCode/CountrySubDivisionName/CountryID | Land Pflicht, ISO 3166-1 alpha-2 |
+| ContactName, ContactPhone, ContactEMail | BT-41/42/43 / DefinedTradeContact | je 0..1, XRechnung Pflicht |
 
-### Erweiterungen der AVX-Ausgabe vom 22.12.2026
+Verkäufer-Steueridentifikation und mindestens BT-29, BT-30 oder BT-31 erforderlich. Buyer/ElectronicAddress und Buyer/ElectronicAddressSchemeID bilden BT-49/49-1. Beide Werte sind gemeinsam anzugeben; für alle XRechnung-Profile (einschließlich ZUGFERD/XRECHNUNG und EXTENSION) Pflicht, unabhängig von ValidationRules. Kontakt-E-Mail ist keine elektronische Rechnungsadresse. Keine Ableitung aus alten E-Mail-Feldern, Verteilerlisten oder anderen Adressen. Lokale Prüfung der EAS-/ICD-Codes, EM-E-Mail, GLN-Prüfziffer und Leitweg-ID-Format; keine vollständige Prüfung aller schemaabhängigen nationalen Kennungen. Offizielle Validatoren bleiben maßgeblich. Keine alten Seller/IBAN, BIC, BankName, EMail, Phone, Fax, Buyer/EMail oder Payment/IBAN, BIC; solche Felder werden als Datenfehler abgelehnt.
 
-Die folgenden Felder bleiben optional für ältere Transferdateien. Formatversion 1.0, Zeichensatz und Aufrufsyntax ändern sich nicht.
+### Zahlungsart und Bankkonten
 
-| Feld | Verarbeitung |
+| Transferfeld unter Payment | BT / Bedeutung |
 |---|---|
-| `Payment/PaymentTerms` | Konditionenvereinbarungstext aus AVD_KondVer für BT-20. Fehlend oder leer: bisheriges Verhalten. Freitext vor den vorhandenen Skontozeilen, getrennt durch LF; XML-Sonderzeichen durch den Writer maskieren. Bei XRechnung bleiben mit `#` beginnende Zeilen der strukturierten Skontologik vorbehalten. Solche Zeilen im Freitext werden mit Exitcode 3 abgelehnt; keine doppelten maschinenlesbaren Skontoangaben. Fälligkeit, Skontosätze und Bruttobasen bleiben unverändert. |
-| `Taxes/TaxCategory`, `Taxes/TaxExemptionReason` | AVX liefert beide Felder nun tatsächlich. Bestehende Unterstützung S/Z/E bleibt, E erfordert einen Befreiungsgrund. Andere Steuerkategorien werden weiterhin abgelehnt. |
-| `Line/VatRate` | AVX liefert nun den Auftragssteuersatz. Die bisherige Kopfsteuerlogik bleibt unverändert. |
-| `Line/IsDocumentAllowance` | AVX serialisiert true/false (Rabattpositionen). Fehlend oder false: bisherige Positionsverarbeitung. true: separater Dokumentennachlass BG-20 statt Rechnungsposition. Andere Werte sind Datenfehler. |
+| PaymentMeansCode | BT-81, Pflicht: 10, 30 oder 58 |
+| PaymentMeansText | BT-82, optional, einmalig |
+| BankAccounts/BankAccount/AccountID | BT-84, Pflicht je Konto: IBAN oder bei 30 andere Kontokennung |
+| BankAccounts/BankAccount/AccountName | BT-85, optionaler Kontoname, **nicht** Bankname |
+| BankAccounts/BankAccount/BIC | BT-86, optionaler BIC |
+| SkontoTage, SkontoLeis, SkontoMat, ZielTage, PaymentTerms | bisherige Bedeutung, keine Ableitung aus BT-81/82 |
+
+10 (Barzahlung): keine Kontogruppe mit Konten; 30 (Überweisung) und 58 (SEPA-Überweisung): mindestens ein Konto. Alle Konten werden in Reihenfolge als eigene Zahlungsgruppen mit zugehörigem BIC und Kontonamen ausgegeben; BT-82 nur einmal. 58 verlangt eine IBAN mit bekanntem Länderformat und gültiger Modulo-97-Prüfziffer; 30 erlaubt eine andere Kontokennung als ProprietaryID. Kein Bankname aus AccountName, keine Käuferkonten, keine implizite SEPA-Vorgabe. Andere Zahlungsarten werden abgelehnt. Numerische Skontobasen bei unterschiedlichen Sätzen sind weiterhin ausdrücklich erforderlich. Lokale Prüfungen ersetzen weder Bankregister noch offizielle Profilvalidierung.
+
+### Ursprungsrechnungsreferenz und Belegkommentare
+
+Head/OriginalInvoiceNo (BT-25) und optional OriginalInvoiceDate (BT-26, yyyy-MM-dd) werden ausschließlich aus ausdrücklicher Referenz übernommen. 384 benötigt eine von der aktuellen Belegnummer verschiedene Ursprungsnummer, 381 darf ohne Referenz ausgegeben werden. Selbstreferenz und Datum ohne Nummer sind Datenfehler. Keine Vorzeichenumkehr als Ersatz für die Storno-Fachlogik.
+
+`Meta/InvoiceComments/Comment` ist optional und wiederholbar. Nichtleere Texte werden als XML-Kommentare in Übergabereihenfolge nach der XML-Deklaration vor dem Wurzelelement erzeugt; anschließend folgen die vorhandene Build-Kennung und die tatsächlich aufgelösten ExportSettings (Format/Profil/Version). Fehlt die Liste oder enthält sie keine nichtleeren Texte, entstehen keine eigenen Kommentare. XML-Kommentar-API, keine Markup-Auswertung. `--` oder abschließendes `-` werden als Datenfehler (3) abgelehnt statt den freigegebenen Text still zu verändern. Andere Meta-Felder und lokale XML-Kommentare werden nicht übertragen. Mock gibt keine Kommentare aus. ORIGINAL bleibt bytegleich; SANITIZED enthält keine Meta- oder Kommentardaten. Fachlicher CII-Baum einschließlich Anhangsinhalten und BT-24 wird nach Einfügen der Kommentare kontrolliert.
+
+### Writer-Grenze und fachliche Abnahme
+
+Computerhof bleibt für den Rechnungs-/Betragskern zuständig. `CiiTransferData` bildet die neuen Parteien, BG-16/17 und BT-25/26 am CII-Übergang vollständig und schemaorientiert ab; dies vermeidet eine Abhängigkeit von Einzelkennungs-/Einzelkonto-APIs und von möglichen Writer-Filterungen je Profil. Der bestehende Generator-Kontrollread läuft weiterhin, die endgültigen CII-Gruppen werden zusätzlich vollständig gegen die vorbereitete Zuordnung geprüft. Keine teilweise erfolgreiche Ausgabe, kein Entfernen zulässiger Daten zur Erzwingung eines Validatorerfolgs. Die sieben Profil-/Versionskombinationen sind mit den gepinnten Writern und offiziellen Validatoren praktisch zu bestätigen; die vollständigen versionsspezifischen Writer-Implementierungen lagen bei der Umstellung nicht vor.
+
+Weiter offen sind die fachliche Abnahme mit echten Druckbelegen, abweichende Drucknummern, historische Liefertermine, Stornonummern/Vorzeichen, weitere Steuer- und Zahlungsarten, Skontobasen, abweichende Währungen und Sammelrechnungen. BTV liefert die stichtagsbezogenen Stammdaten; der Konverter mischt keine Stichtage und liest keine BTV-Datenbank. Kopfsteuer und Beträge bleiben wie geliefert. Die vorhandenen Felder PaymentTerms, TaxCategory, TaxExemptionReason, VatRate und IsDocumentAllowance behalten ihre Bedeutung.
 
 **Dokumentennachlässe:** Der vorhandene DeLaPro-Rabattcode speichert Menge -1, Einzelpreis als Rabattbetrag und einen negativen Gesamtpreis. Der Konverter verlangt bei markierten Zeilen Menge -1, nichtnegativen Einzelpreis, nichtpositiven Gesamtpreis, einen nichtleeren Positionsbeschreibungstext, den Auftragssteuersatz und die bisherige Mengen-/Preis-Plausibilität. Ein Betrag von 0 wird als Notiz ohne finanziellen Nachlass übernommen. Bei nicht plausiblen Vorzeichen (z. B. umgekehrten Rabatten in Storno-Belegen) oder Beträgen erfolgt Exitcode 3; kein automatisches Umdeuten in einen Zuschlag. Der übermittelte negative LineAmount wird mit umgekehrtem Vorzeichen als positiver BT-92 ausgegeben, Beschreibung als BT-97, Auftragssteuer als BT-95/96. Keine erfundene prozentuale Rabattbasis (BT-93/94). Mehrere Nachlässe bleiben getrennt. BT-106 enthält die übrigen Positionen, BT-107 deren dokumentenbezogene Nachlässe; BT-109 = BT-106 minus BT-107. Die übermittelten Netto-, Steuer- und Bruttobeträge müssen weiterhin exakt stimmen; der Zahlbetrag bleibt gemäß bestehender Logik gleich dem Bruttobetrag. Mindestens eine abrechenbare Position ist notwendig. Die erzeugte XML wird zusätzlich auf Nachlassbeträge, Anzahl, Grund, Steuerzuordnung und (bei mitgeliefertem Freitext) BT-20 kontrolliert. Die Vorzeichen und Sonderfälle sind anhand echter AVX-Exporte und Druckbelege zu bestätigen.
 
 **Beispiel (synthetisch):** 100,00 EUR normale Positionen und zwei Nachlässe von 10,00 und 5,00 EUR: BT-106 = 100,00; BT-107 = 15,00; BT-109 = 85,00; bei 7 % Steuer 5,95 und BT-112/115 = 90,95. Es wird kein Betrag aus dem Freitext berechnet.
 
-Weitere optionale, rückwärtskompatible Felder (der gelieferte AVX-Source liefert diese noch nicht):
+Weitere optionale Felder (vorbereitete Schnittstellenfelder ohne neue fachliche Zuordnung):
 
 | Abschnitt | Felder |
 |---|---|
-| Head | OriginalInvoiceNo, OriginalInvoiceDate, BuyerOrderNo, BuyerOrderDate |
-| Buyer | VatId |
+| Head | BuyerOrderNo, BuyerOrderDate |
 | Payment | SkontoBasisLeis, SkontoBasisMat (Bruttobeträge) |
 | Line | UnitCode (UN/ECE-Einheit, sonst C62) |
 
@@ -125,7 +145,7 @@ Es wurden keine neuen Datenbankfelder oder Änderungen an AVX_MAIN.PRG in diesem
 
 ## 6. Eingebettete Dateianhänge und XRechnung Extension
 
-Die bisherige CLI und `DelaproInvoiceTransfer version="1.0"` bleiben erhalten. Nur das direkte Format XRECHNUNG unterstützt diese Erweiterung. `Profile=EXTENSION` wird ausdrücklich gewählt, Version `3.0` oder `AUTO`, nicht automatisch durch Anhänge aktiviert. ZUGFERD einschließlich Profil XRECHNUNG bleibt unverändert. Die reguläre BT-24-Kennung lautet `urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0`; die Extension lautet:
+Die CLI bleibt unverändert; die Eingabe verwendet `DelaproInvoiceTransfer version="2.0"`. Nur das direkte Format XRECHNUNG unterstützt diese Erweiterung. `Profile=EXTENSION` wird ausdrücklich gewählt, Version `3.0` oder `AUTO`, nicht automatisch durch Anhänge aktiviert. ZUGFERD einschließlich Profil XRECHNUNG bleibt unverändert. Die reguläre BT-24-Kennung lautet `urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0`; die Extension lautet:
 
 ```text
 urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0
@@ -180,7 +200,7 @@ AVX_MAIN und AVD_MAIN sind für diese neuen Transferfelder noch anzupassen; dies
 
 Beide aktiven Modi verwenden Referenz `DLP-TRANSFER-XML`, Dateiname `source.transfer.xml`, MIME `application/xml`. ORIGINAL ist für bewusst freigegebene, kontrollierte Fälle; kann personenbezogene Gesundheitsdaten und interne Metadaten enthalten und interne relative Dateipfade enthalten. Weitere XML-Anhänge sind zulässig; die Transferdatei enthält nur Referenzen und nicht nochmals die Dateibytes. ORIGINAL ist keine datenschutzgerechte Standardeinstellung. Die Eingabe während der Konvertierung nicht ändern.
 
-SANITIZED entfernt Patient, Meta, unbekannte Felder und Attribute, Kommentare und Verarbeitungsanweisungen; interne Head-Felder OrderNo/OrderPart/OrderDate sowie nicht für diese XRechnung benötigte Payment-IBAN/BIC und Positionsfelder Private/PriceType/PosNo/Charge werden nicht übernommen. Die Liste der verbleibenden Felder steht verbindlich in `CiiAttachmentProcessor.Sanitize`. Die Kopie setzt TransferAttachment auf NONE, um keine erneute Selbsteinbettung auszulösen. Sie ist eine reduzierte, erneut verarbeitbare Transferdatei, kein vollständiger Originalersatz: Interne Auftragsnotiz und ursprüngliche Anhangspfade fehlen. Die öffentliche Anhangsreferenz (ID, MIME-Code, optionale Beschreibung) bleibt erhalten; FilePath wird auf den öffentlichen eingebetteten Dateinamen reduziert, ohne Nutzdaten zu duplizieren. Namen, Kontaktdaten, Steuer-/Bankdaten des Verkäufers und notwendige Rechnungsidentifikatoren sowie Freitexte und Leistungsbeschreibungen können weiterhin personenbezogen sein. SANITIZED ist **keine Anonymisierung** und untersucht Freitext oder andere Anhänge nicht. DeLaPro muss vor Weitergabe den Zweck, die Empfängerberechtigung und Datenminimierung prüfen. Für interne Reproduktion ist eine separat geschützte Archivierung oft ausreichend.
+SANITIZED entfernt Patient, Meta, unbekannte Felder und Attribute, Kommentare und Verarbeitungsanweisungen; interne Head-Felder OrderNo/OrderPart/OrderDate sowie Positionsfelder Private/PriceType/PosNo/Charge werden nicht übernommen. Die Liste der verbleibenden Felder steht verbindlich in `CiiAttachmentProcessor.Sanitize`. Die verschachtelten Gruppen Seller/Identifiers/Identifier und Payment/BankAccounts/BankAccount werden mit ihren explizit erlaubten Kindern vollständig erhalten, ebenso elektronische Adressen und Schemata. Unbekannte Kinder werden entfernt, keine pauschale Unterbaumkopie. Wurzelversion 2.0 bleibt erhalten. Die Kopie setzt TransferAttachment auf NONE, um keine erneute Selbsteinbettung auszulösen. Sie ist eine reduzierte, erneut verarbeitbare Transferdatei, kein vollständiger Originalersatz: Interne Auftragsnotiz und ursprüngliche Anhangspfade fehlen. Die öffentliche Anhangsreferenz (ID, MIME-Code, optionale Beschreibung) bleibt erhalten; FilePath wird auf den öffentlichen eingebetteten Dateinamen reduziert, ohne Nutzdaten zu duplizieren. Namen, Kontaktdaten, Steuer-/Bankdaten des Verkäufers und notwendige Rechnungsidentifikatoren sowie Freitexte und Leistungsbeschreibungen können weiterhin personenbezogen sein. SANITIZED ist **keine Anonymisierung** und untersucht Freitext oder andere Anhänge nicht. DeLaPro muss vor Weitergabe den Zweck, die Empfängerberechtigung und Datenminimierung prüfen. Für interne Reproduktion ist eine separat geschützte Archivierung oft ausreichend.
 
 ### Reproduktion aus einer Extension-Rechnung
 

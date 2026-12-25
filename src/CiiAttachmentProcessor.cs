@@ -210,15 +210,25 @@ namespace DlpXRechnung
                 if (section.Element(field) != null) copy.Add(new XElement(field, section.Text(field)));
             return copy;
         }
+        private static XElement CopyGroup(XElement section, string fields, string group, string item, string itemFields)
+        {
+            var copy = CopyFields(section, fields);
+            var items = Transfer.Group(section, group, item);
+            if (section.Element(group) != null)
+                copy.Add(new XElement(group, items.Select(e => CopyFields(e, itemFields))));
+            return copy;
+        }
         private byte[] Sanitize(XElement root)
         {
             var settings = CopyFields(Transfer.Section(root, "ExportSettings"), "Format Profile Version ValidationRules");
             settings.Add(new XElement("TransferAttachment", "NONE")); // No recursive self-attachment.
-            var sanitized = new XElement("DelaproInvoiceTransfer", new XAttribute("version", "1.0"), settings,
+            var sanitized = new XElement("DelaproInvoiceTransfer", new XAttribute("version", "2.0"), settings,
                 CopyFields(Transfer.Section(root, "Head"), "InvoiceNo InvoiceDate DeliveryDate Currency DocumentType BuyerReference CustomerNo OriginalInvoiceNo OriginalInvoiceDate BuyerOrderNo BuyerOrderDate"),
-                CopyFields(Transfer.Section(root, "Seller"), "Name Name2 Street Zip City Country VatId TaxNo Phone Fax EMail ContactName ContactPhone ContactEMail IBAN BIC BankName"),
-                CopyFields(Transfer.Section(root, "Buyer"), "CustomerNo Name Name2 Street Zip City Country EMail VatId"),
-                CopyFields(Transfer.Section(root, "Payment"), "SkontoTage SkontoLeis SkontoMat ZielTage PaymentTerms SkontoBasisLeis SkontoBasisMat"),
+                CopyGroup(Transfer.Section(root, "Seller"), "Name Name2 LegalRegistrationID LegalRegistrationSchemeID LegalInformation ElectronicAddress ElectronicAddressSchemeID Street AddressLine2 AddressLine3 Zip City Region Country VatId TaxNo ContactName ContactPhone ContactEMail",
+                    "Identifiers", "Identifier", "ID SchemeID"),
+                CopyFields(Transfer.Section(root, "Buyer"), "CustomerNo Name Name2 Street Zip City Country ElectronicAddress ElectronicAddressSchemeID VatId"),
+                CopyGroup(Transfer.Section(root, "Payment"), "PaymentMeansCode PaymentMeansText SkontoTage SkontoLeis SkontoMat ZielTage PaymentTerms SkontoBasisLeis SkontoBasisMat",
+                    "BankAccounts", "BankAccount", "AccountID AccountName BIC"),
                 CopyFields(Transfer.Section(root, "Totals"), "NetAmount TaxAmount GrossAmount"),
                 CopyFields(Transfer.Section(root, "Taxes"), "VatRate TaxBase TaxAmount TaxCategory TaxExemptionReason"),
                 new XElement("Lines", Transfer.Section(root, "Lines").Elements("Line").Select(line =>

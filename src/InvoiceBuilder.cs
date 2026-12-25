@@ -2,9 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Net.Mail;
 using System.Reflection;
-using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using s2industries.ZUGFeRD;
 
@@ -39,14 +37,14 @@ namespace DlpXRechnung
             var ownOrder = head.Text("OrderNo");
             if (ownOrder != "") notes.Add("DeLaPro-Auftrag: " + ownOrder + (head.Text("OrderPart") == "" ? "" : "-" + head.Text("OrderPart")));
             if (head.Text("BuyerOrderNo") != "") invoice.SetBuyerOrderReferenceDocument(head.Text("BuyerOrderNo"), head.Date("BuyerOrderDate"));
-            if (invoice.Type == InvoiceType.Correction || invoice.Type == InvoiceType.CreditNote)
-            {
-                // The old transfer has no preceding invoice number. Never substitute OrderNo.
-                invoice.AddInvoiceReferencedDocument(head.Required("OriginalInvoiceNo"), head.Date("OriginalInvoiceDate"));
-            }
-            else if (head.Text("OriginalInvoiceNo") != "") invoice.AddInvoiceReferencedDocument(head.Text("OriginalInvoiceNo"), head.Date("OriginalInvoiceDate"));
+            var originalNo = head.Text("OriginalInvoiceNo");
+            var originalDate = head.Date("OriginalInvoiceDate");
+            if ((head.Required("DocumentType") == "384" && originalNo == "") ||
+                (originalNo == "" && originalDate.HasValue) || originalNo == id)
+                throw new InputException("Ungueltige Ursprungsrechnungsreferenz (BT-25/26).");
+            if (originalNo != "") invoice.AddInvoiceReferencedDocument(originalNo, originalDate);
 
-            SetParties(invoice, seller, buyer, head, settings);
+            SetParties(invoice, seller, buyer);
             decimal net = totals.Money("NetAmount"), tax = totals.Money("TaxAmount"), gross = totals.Money("GrossAmount");
             decimal rate = taxes.Number("VatRate");
             if (rate < 0 || rate > 100) throw new InputException("Ungueltiger Auftragssteuersatz.");
@@ -76,7 +74,7 @@ namespace DlpXRechnung
                 var lineRate = line.Number("VatRate");
                 if (lineRate != rate) differentLineRates = true;
                 var allowanceFlag = line.Text("IsDocumentAllowance");
-                // AVX serializes logical fields as true/false. Missing means the old transfer format.
+                // AVX serializes logical fields as true/false. Missing means no document allowance.
                 if (line.Element("IsDocumentAllowance") != null && allowanceFlag != "true" && allowanceFlag != "false")
                     throw new InputException("Ungueltiges Line/IsDocumentAllowance (LineNo " + lineId + ").");
                 if (allowanceFlag == "true")
@@ -118,56 +116,22 @@ namespace DlpXRechnung
             invoice.AddApplicableTradeTax(net, rate, tax, TaxTypes.VAT, category, exemptionReason: exemption);
             invoice.SetTotals(lineTotalAmount: lineSum, chargeTotalAmount: 0m, allowanceTotalAmount: allowanceSum,
                 taxBasisAmount: net, taxTotalAmount: tax, grandTotalAmount: gross, totalPrepaidAmount: 0m, duePayableAmount: gross);
-            SetPayment(invoice, seller, payment, date, gross, settings);
-            // Patient and internal metadata are intentionally NOT exported; see README.
+            SetPaymentTerms(invoice, payment, date, gross, settings);
+            // Patient and internal metadata are intentionally NOT exported; explicit XML comments are handled separately.
             return invoice;
         }
 
-        private static void SetParties(InvoiceDescriptor invoice, XElement seller, XElement buyer, XElement head, ExportSettings settings)
+        // Computerhof receives the invoice core. The CII mapping of BT-27..49 and
+        // BG-16/17 is completed and checked at the generator boundary (CiiTransferData).
+        private static void SetParties(InvoiceDescriptor invoice, XElement seller, XElement buyer)
         {
-            var sellerName = FullName(seller);
-            if (seller.Required("Name") == "Name" || seller.Text("Street") == "Strasse") throw new InputException("Verkaeuferstammdaten enthalten AVX_MAIN-Platzhalter.");
-            invoice.SetSeller(sellerName, seller.Required("Zip"), seller.Required("City"), seller.Required("Street"),
+            invoice.SetSeller(seller.Required("Name"), seller.Text("Zip"), seller.Text("City"), seller.Text("Street"),
                 Transfer.Code<CountryCodes>(seller.Required("Country"), "Seller/Country"));
-            var buyerId = buyer.Text("CustomerNo");
-            if (buyerId == "") buyerId = head.Text("CustomerNo");
-            if (buyer.Text("CustomerNo") != "" && head.Text("CustomerNo") != "" && buyer.Text("CustomerNo") != head.Text("CustomerNo"))
-                throw new InputException("Kundennummer im Kopf und Kaeufer weichen ab.");
-            invoice.SetBuyer(FullName(buyer), buyer.Required("Zip"), buyer.Required("City"), buyer.Required("Street"),
-                Transfer.Code<CountryCodes>(buyer.Required("Country"), "Buyer/Country"), id: NullIfEmpty(buyerId));
-            var vatId = seller.Text("VatId"); var taxNo = seller.Text("TaxNo");
-            if (vatId == "" && taxNo == "") throw new InputException("USt-IdNr. oder Steuernummer des Verkaeufers fehlt.");
-            if (vatId != "") invoice.AddSellerTaxRegistration(vatId, TaxRegistrationSchemeID.VA);
-            if (taxNo != "") invoice.AddSellerTaxRegistration(taxNo, TaxRegistrationSchemeID.FC);
+            invoice.SetBuyer((buyer.Required("Name") + " " + buyer.Text("Name2")).Trim(), buyer.Text("Zip"), buyer.Text("City"), buyer.Text("Street"),
+                Transfer.Code<CountryCodes>(buyer.Required("Country"), "Buyer/Country"), id: NullIfEmpty(buyer.Text("CustomerNo")));
+            if (seller.Text("VatId") != "") invoice.AddSellerTaxRegistration(seller.Text("VatId"), TaxRegistrationSchemeID.VA);
+            if (seller.Text("TaxNo") != "") invoice.AddSellerTaxRegistration(seller.Text("TaxNo"), TaxRegistrationSchemeID.FC);
             if (buyer.Text("VatId") != "") invoice.AddBuyerTaxRegistration(buyer.Text("VatId"), TaxRegistrationSchemeID.VA);
-            var sellerMail = Email(seller.Text("EMail"), "Seller/EMail", settings.IsXRechnung);
-            var buyerMail = Email(buyer.Text("EMail"), "Buyer/EMail", settings.IsXRechnung);
-            if (sellerMail != null) invoice.SetSellerElectronicAddress(sellerMail, ElectronicAddressSchemeIdentifiers.ElectronicMailSmtp);
-            if (buyerMail != null) invoice.SetBuyerElectronicAddress(buyerMail, ElectronicAddressSchemeIdentifiers.ElectronicMailSmtp);
-            var contactName = seller.Text("ContactName");
-            var contactPhone = seller.Text("ContactPhone");
-            if (contactPhone == "") contactPhone = seller.Text("Phone");
-            var contactEmail = seller.Text("ContactEMail");
-            if (contactEmail == "") contactEmail = sellerMail ?? "";
-            if (settings.IsXRechnung && (contactName == "" || contactPhone == "")) throw new InputException("XRechnung: Verkaeuferkontakt (Name und Telefon) fehlt.");
-            if (contactName != "" || contactPhone != "" || contactEmail != "")
-                invoice.SetSellerContact(name: contactName, emailAddress: Email(contactEmail, "Seller/ContactEMail", settings.IsXRechnung), phoneno: contactPhone, faxno: seller.Text("Fax"));
-        }
-        private static string FullName(XElement party)
-        {
-            return (party.Required("Name") + " " + party.Text("Name2")).Trim();
-        }
-        private static string Email(string text, string field, bool required)
-        {
-            if (text == "" && !required) return null;
-            try
-            {
-                var mail = new MailAddress(text);
-                if (!string.Equals(mail.Address, text, StringComparison.OrdinalIgnoreCase) || text.Contains(";") || text.Contains(",")) throw new FormatException();
-                return mail.Address;
-            }
-            catch (FormatException) { throw new InputException("Genau eine gueltige E-Mail-Adresse erforderlich: " + field); }
-            catch (ArgumentException) { throw new InputException("E-Mail-Adresse fehlt: " + field); }
         }
         private static TaxCategoryCodes TaxCategory(XElement taxes, decimal rate)
         {
@@ -191,18 +155,11 @@ namespace DlpXRechnung
                         return (InvoiceType)field.GetValue(null);
             throw new InputException("Unbekannter DocumentType (UNTDID 1001).");
         }
-        private static void SetPayment(InvoiceDescriptor invoice, XElement seller, XElement payment, DateTime date, decimal gross, ExportSettings settings)
+        private static void SetPaymentTerms(InvoiceDescriptor invoice, XElement payment, DateTime date, decimal gross, ExportSettings settings)
         {
             int dueDays = payment.Days("ZielTage"), discountDays = payment.Days("SkontoTage");
             decimal service = payment.Number("SkontoLeis"), material = payment.Number("SkontoMat");
             if (service < 0 || service > 100 || material < 0 || material > 100) throw new InputException("Skontosatz ausserhalb 0..100.");
-            var iban = Regex.Replace(seller.Required("IBAN").ToUpperInvariant(), @"\s+", "");
-            if (!ValidIban(iban)) throw new InputException("Seller/IBAN ist ungueltig. Zahlungskonto des Kaeufers wird nicht als Empfaenger verwendet.");
-            var bic = Regex.Replace(seller.Text("BIC").ToUpperInvariant(), @"\s+", "");
-            if (bic != "" && !Regex.IsMatch(bic, @"^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$")) throw new InputException("Seller/BIC ist ungueltig.");
-            invoice.SetPaymentMeans(PaymentMeansTypeCodes.SEPACreditTransfer);
-            invoice.AddCreditorFinancialAccount(iban, NullIfEmpty(bic), bankName: NullIfEmpty(seller.Text("BankName")), name: invoice.Seller.Name);
-            // No direct debit: the transfer has neither creditor ID nor mandate reference.
             var terms = new List<string>();
             // BT-20: free text from AVX, then the existing calculated discount terms.
             var paymentText = payment.Text("PaymentTerms").Replace("\r\n", "\n").Replace('\r', '\n');
@@ -238,14 +195,6 @@ namespace DlpXRechnung
                     (basis.HasValue ? "BASISBETRAG=" + basis.Value.ToString("0.00", Transfer.Culture) + "#" : "");
             return percent.ToString("0.00", CultureInfo.GetCultureInfo("de-DE")) + "% Skonto innerhalb " + days + " Tagen" +
                 (basis.HasValue ? " auf Bruttobasis " + basis.Value.ToString("0.00", Transfer.Culture) : " auf Rechnungsbetrag");
-        }
-        private static bool ValidIban(string value)
-        {
-            if (!Regex.IsMatch(value, @"^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$") || (value.StartsWith("DE", StringComparison.Ordinal) && value.Length != 22)) return false;
-            int rest = 0;
-            foreach (char c in value.Substring(4) + value.Substring(0, 4))
-                rest = char.IsDigit(c) ? (rest * 10 + c - '0') % 97 : (rest * 100 + c - 'A' + 10) % 97;
-            return rest == 1;
         }
         private static string NullIfEmpty(string value) { return value == "" ? null : value; }
     }

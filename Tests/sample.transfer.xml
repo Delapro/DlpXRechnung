@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="Windows-1252"?>
-<DelaproInvoiceTransfer version="1.0">
+<DelaproInvoiceTransfer version="2.0">
   <ExportSettings>
     <Format>ZUGFERD</Format>
     <Profile>EN16931</Profile>
@@ -27,15 +27,11 @@
     <Country>DE</Country>
     <VatId>DE123456789</VatId>
     <TaxNo />
-    <Phone>+49 700 1234567</Phone>
-    <Fax />
-    <EMail>labor@example.invalid</EMail>
+    <ElectronicAddress>rechnung-labor@example.invalid</ElectronicAddress>
+    <ElectronicAddressSchemeID>EM</ElectronicAddressSchemeID>
     <ContactName>Erika Muster</ContactName>
     <ContactPhone>+49 700 1234567</ContactPhone>
     <ContactEMail>labor@example.invalid</ContactEMail>
-    <IBAN>DE89370400440532013000</IBAN>
-    <BIC>COBADEFFXXX</BIC>
-    <BankName>Musterbank</BankName>
   </Seller>
   <Buyer>
     <CustomerNo>00001</CustomerNo>
@@ -45,19 +41,26 @@
     <Zip>10115</Zip>
     <City>Berlin</City>
     <Country>DE</Country>
-    <EMail>praxis@example.invalid</EMail>
+    <ElectronicAddress>praxis@example.invalid</ElectronicAddress>
+    <ElectronicAddressSchemeID>EM</ElectronicAddressSchemeID>
   </Buyer>
   <Patient>
     <PatientName>FIKTIVER PATIENT</PatientName>
     <Behandler>FIKTIVER BEHANDLER</Behandler>
   </Patient>
   <Payment>
+    <PaymentMeansCode>58</PaymentMeansCode>
+    <BankAccounts>
+      <BankAccount>
+        <AccountID>DE89370400440532013000</AccountID>
+        <AccountName>Musterlabor GmbH</AccountName>
+        <BIC>COBADEFFXXX</BIC>
+      </BankAccount>
+    </BankAccounts>
     <SkontoTage>10.0000</SkontoTage>
     <SkontoLeis>2.0000</SkontoLeis>
     <SkontoMat>2.0000</SkontoMat>
     <ZielTage>30.0000</ZielTage>
-    <IBAN>DE001234</IBAN>
-    <BIC />
   </Payment>
   <Totals>
     <NetAmount>100.0000</NetAmount>

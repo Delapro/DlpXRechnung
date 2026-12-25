@@ -66,6 +66,152 @@ function New-Variant {
     return $file
 }
 
+function Get-FieldText {
+    param([Xml.XmlNode]$Node, [string]$Path)
+    if ($null -eq $Node) { return '' }
+    $field = $Node.SelectSingleNode($Path)
+    if ($null -eq $field) { return '' }
+    return $field.InnerText.Trim()
+}
+
+function Assert-V2Mapping {
+    param([Xml.XmlDocument]$Source, [Xml.XmlDocument]$Invoice)
+    $sourceRoot = $Source.DocumentElement
+    $ns = [Xml.XmlNamespaceManager]::new($Invoice.NameTable)
+    $ns.AddNamespace('ram','urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100')
+    $ns.AddNamespace('rsm','urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100')
+    $agreement = $Invoice.SelectSingleNode('/rsm:CrossIndustryInvoice/rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeAgreement',$ns)
+    $header = $Invoice.SelectSingleNode('/rsm:CrossIndustryInvoice/rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeSettlement',$ns)
+    foreach ($party in @('Seller','Buyer')) {
+        $from = $sourceRoot.SelectSingleNode($party)
+        $to = $agreement.SelectSingleNode("ram:${party}TradeParty",$ns)
+        $name = Get-FieldText $from 'Name'
+        if ($party -eq 'Buyer') { $name = ($name + ' ' + (Get-FieldText $from 'Name2')).Trim() }
+        Assert-Test ($to.SelectSingleNode('ram:Name',$ns).InnerText -ceq $name) "$party name mismatch"
+        $fieldMap = @{'Street'='ram:PostalTradeAddress/ram:LineOne';'City'='ram:PostalTradeAddress/ram:CityName';'Zip'='ram:PostalTradeAddress/ram:PostcodeCode';'Country'='ram:PostalTradeAddress/ram:CountryID';'ElectronicAddress'='ram:URIUniversalCommunication/ram:URIID';'VatId'='ram:SpecifiedTaxRegistration/ram:ID[@schemeID="VA"]'}
+        if ($party -eq 'Seller') {
+            $fieldMap['Name2']='ram:SpecifiedLegalOrganization/ram:TradingBusinessName'
+            $fieldMap['LegalRegistrationID']='ram:SpecifiedLegalOrganization/ram:ID'
+            $fieldMap['LegalInformation']='ram:Description'
+            $fieldMap['AddressLine2']='ram:PostalTradeAddress/ram:LineTwo'
+            $fieldMap['AddressLine3']='ram:PostalTradeAddress/ram:LineThree'
+            $fieldMap['Region']='ram:PostalTradeAddress/ram:CountrySubDivisionName'
+            $fieldMap['TaxNo']='ram:SpecifiedTaxRegistration/ram:ID[@schemeID="FC"]'
+            $fieldMap['ContactName']='ram:DefinedTradeContact/ram:PersonName'
+            $fieldMap['ContactPhone']='ram:DefinedTradeContact/ram:TelephoneUniversalCommunication/ram:CompleteNumber'
+            $fieldMap['ContactEMail']='ram:DefinedTradeContact/ram:EmailURIUniversalCommunication/ram:URIID'
+            $expectedIds = @($from.SelectNodes('Identifiers/Identifier'))
+            $actualIds = @($to.SelectNodes('ram:ID | ram:GlobalID',$ns))
+            Assert-Test ($actualIds.Count -eq $expectedIds.Count) 'BT-29 cardinality mismatch'
+            foreach ($entry in $expectedIds) {
+                $scheme = Get-FieldText $entry 'SchemeID'
+                $id = Get-FieldText $entry 'ID'
+                $kind = if ($scheme -eq '') { 'ID' } else { 'GlobalID' }
+                $matchingIds = @($actualIds | Where-Object { $_.LocalName -ceq $kind -and $_.InnerText -ceq $id -and $_.GetAttribute('schemeID') -ceq $scheme })
+                Assert-Test ($matchingIds.Count -eq 1) 'BT-29 ID/scheme association mismatch'
+            }
+            $registration = $to.SelectSingleNode('ram:SpecifiedLegalOrganization/ram:ID',$ns)
+            if ($null -ne $registration) { Assert-Test ($registration.GetAttribute('schemeID') -ceq (Get-FieldText $from 'LegalRegistrationSchemeID')) 'BT-30 scheme mismatch' }
+        } else { $fieldMap['CustomerNo']='ram:ID' }
+        foreach ($field in $fieldMap.Keys) {
+            $expected = Get-FieldText $from $field
+            $actual = @($to.SelectNodes($fieldMap[$field],$ns))
+            if ($expected -eq '') { Assert-Test ($actual.Count -eq 0) "$party/$field unexpectedly present" }
+            else { Assert-Test ($actual.Count -eq 1 -and $actual[0].InnerText -ceq $expected) "$party/$field mismatch" }
+        }
+        $endpoint = $to.SelectSingleNode('ram:URIUniversalCommunication/ram:URIID',$ns)
+        if ($null -ne $endpoint) { Assert-Test ($endpoint.GetAttribute('schemeID') -ceq (Get-FieldText $from 'ElectronicAddressSchemeID')) "$party endpoint scheme mismatch" }
+    }
+    $payment = $sourceRoot.SelectSingleNode('Payment')
+    $code = Get-FieldText $payment 'PaymentMeansCode'
+    $means = @($header.SelectNodes('ram:SpecifiedTradeSettlementPaymentMeans',$ns))
+    $accounts = @($payment.SelectNodes('BankAccounts/BankAccount'))
+    Assert-Test ($means.Count -eq [Math]::Max(1,$accounts.Count)) 'BG-16/17 cardinality mismatch'
+    for ($i = 0; $i -lt $means.Count; $i++) {
+        Assert-Test ($means[$i].SelectSingleNode('ram:TypeCode',$ns).InnerText -ceq $code) 'BT-81 mismatch'
+        $info = $means[$i].SelectSingleNode('ram:Information',$ns)
+        $expectedText = if ($i -eq 0) { Get-FieldText $payment 'PaymentMeansText' } else { '' }
+        if ($expectedText -eq '') { Assert-Test ($null -eq $info) 'Unexpected BT-82' }
+        else { Assert-Test ($null -ne $info -and $info.InnerText -ceq $expectedText) 'BT-82 mismatch' }
+        $account = $means[$i].SelectSingleNode('ram:PayeePartyCreditorFinancialAccount',$ns)
+        $bank = $means[$i].SelectSingleNode('ram:PayeeSpecifiedCreditorFinancialInstitution',$ns)
+        if ($code -eq '10') { Assert-Test ($null -eq $account -and $null -eq $bank) 'Cash contains bank data'; continue }
+        $id = $account.SelectSingleNode('ram:IBANID | ram:ProprietaryID',$ns)
+        Assert-Test ($id.InnerText -ceq (Get-FieldText $accounts[$i] 'AccountID')) 'BT-84 mismatch'
+        if ($code -eq '58') { Assert-Test ($id.LocalName -ceq 'IBANID') 'SEPA requires IBANID' }
+        $accountName = $account.SelectSingleNode('ram:AccountName',$ns)
+        $expectedName = Get-FieldText $accounts[$i] 'AccountName'
+        if ($expectedName -eq '') { Assert-Test ($null -eq $accountName) 'Invented BT-85' }
+        else { Assert-Test ($null -ne $accountName -and $accountName.InnerText -ceq $expectedName) 'BT-85 mismatch' }
+        $expectedBic = Get-FieldText $accounts[$i] 'BIC'
+        if ($expectedBic -eq '') { Assert-Test ($null -eq $bank) 'Invented BIC' }
+        else { Assert-Test ($bank.SelectSingleNode('ram:BICID',$ns).InnerText -ceq $expectedBic -and $null -eq $bank.SelectSingleNode('ram:Name',$ns)) 'BT-86 mismatch or bank-name substitution' }
+    }
+    $original = Get-FieldText $sourceRoot 'Head/OriginalInvoiceNo'
+    $refs = @($header.SelectNodes('ram:InvoiceReferencedDocument',$ns))
+    if ($original -eq '') { Assert-Test ($refs.Count -eq 0) 'Invented original invoice reference' }
+    else {
+        Assert-Test ($refs.Count -eq 1 -and $refs[0].SelectSingleNode('ram:IssuerAssignedID',$ns).InnerText -ceq $original) 'BT-25 mismatch'
+        $date = Get-FieldText $sourceRoot 'Head/OriginalInvoiceDate'
+        $actualDate = $refs[0].SelectSingleNode('ram:FormattedIssueDateTime/*',$ns)
+        if ($date -eq '') { Assert-Test ($null -eq $actualDate) 'Invented BT-26' }
+        else { Assert-Test ($actualDate.InnerText -ceq $date.Replace('-','') -and $actualDate.GetAttribute('format') -ceq '102') 'BT-26 mismatch' }
+    }
+    $expectedComments = @($sourceRoot.SelectNodes('Meta/InvoiceComments/Comment') | Where-Object { -not [string]::IsNullOrWhiteSpace($_.InnerText) } | ForEach-Object { $_.InnerText })
+    $actualComments = @($Invoice.ChildNodes | Where-Object { $_ -is [Xml.XmlComment] } | ForEach-Object { $_.Value })
+    if ($expectedComments.Count -gt 0) {
+        Assert-Test ($actualComments.Count -eq ($expectedComments.Count + 2)) 'Wrong comment count'
+        for ($i=0; $i -lt $expectedComments.Count; $i++) { Assert-Test ($actualComments[$i] -ceq $expectedComments[$i]) 'Belegkommentar changed/reordered' }
+        Assert-Test ($actualComments[-2] -ceq $identity) 'Wrong comment build identity'
+        $format = (Get-FieldText $sourceRoot 'ExportSettings/Format').ToUpperInvariant()
+        $profile = (Get-FieldText $sourceRoot 'ExportSettings/Profile').ToUpperInvariant()
+        $version = (Get-FieldText $sourceRoot 'ExportSettings/Version').ToUpperInvariant()
+        if ($format -in @('','AUTO')) { $format='ZUGFERD' }
+        if ($profile -in @('','AUTO')) { $profile=if ($format -eq 'XRECHNUNG') {'XRECHNUNG'} else {'EN16931'} }
+        if ($version -in @('','AUTO')) { $version=if ($format -eq 'XRECHNUNG') {'3.0'} else {'2.3'} }
+        Assert-Test ($actualComments[-1] -ceq "ExportSettings: $format/$profile/$version") 'Wrong resolved profile comment'
+        Assert-Test (@($Invoice.DocumentElement.SelectNodes('.//comment()')).Count -eq 0) 'Comments inserted inside CII'
+    } else {
+        Assert-Test (@($actualComments | Where-Object { $_ -ceq $identity -or $_ -like 'ExportSettings: *' }).Count -eq 0) 'No released comments, but converter comments present'
+    }
+    Assert-Test (-not ($actualComments -contains 'PRIVATE-MARKER')) 'Private XML comment copied'
+}
+
+function Add-V2Details {
+    param([Xml.XmlDocument]$Doc, [int]$Comments = 2)
+    $seller = $Doc.DocumentElement.SelectSingleNode('Seller')
+    $payment = $Doc.DocumentElement.SelectSingleNode('Payment')
+    foreach ($item in @(
+        @($seller,'Name2','Muster Handel'), @($seller,'LegalRegistrationID','123456782'), @($seller,'LegalRegistrationSchemeID','0002'),
+        @($seller,'LegalInformation','Geschäftsführung: Muster'), @($seller,'AddressLine2','Gebäude A'), @($seller,'AddressLine3','2. OG'),
+        @($seller,'Region','Baden-Württemberg'), @($seller,'TaxNo','123/456/78901'), @($payment,'PaymentMeansText','SEPA-Überweisung')
+    )) {
+        $field = $item[0].SelectSingleNode($item[1])
+        if ($null -eq $field) { $field=$Doc.CreateElement($item[1]); [void]$item[0].AppendChild($field) }
+        $field.InnerText=$item[2]
+    }
+    $ids = $Doc.CreateElement('Identifiers')
+    $ids.InnerXml='<Identifier><ID>4000000000006</ID><SchemeID>0088</SchemeID></Identifier><Identifier><ID>123456789</ID><SchemeID>0060</SchemeID></Identifier>'
+    [void]$seller.AppendChild($ids)
+    $accounts = $payment.SelectSingleNode('BankAccounts')
+    $accounts.SelectSingleNode('BankAccount/AccountName').InnerText='Musterkonto A'
+    $second = $Doc.CreateElement('BankAccount')
+    $second.InnerXml='<AccountID>DE12500105170648489890</AccountID><AccountName>Musterkonto B</AccountName><BIC>INGDDEFFXXX</BIC>'
+    [void]$accounts.AppendChild($second)
+    $Doc.DocumentElement.SelectSingleNode('Buyer/ElectronicAddress').InnerText='4000000000013'
+    $Doc.DocumentElement.SelectSingleNode('Buyer/ElectronicAddressSchemeID').InnerText='0088'
+    $meta=$Doc.DocumentElement.SelectSingleNode('Meta')
+    $group=$Doc.CreateElement('InvoiceComments')
+    if ($Comments -gt 0) {
+        $c=$Doc.CreateElement('Comment'); $c.InnerText='DeLaPro – Prüfung & <Test>'; [void]$group.AppendChild($c)
+    }
+    if ($Comments -gt 1) {
+        $c=$Doc.CreateElement('Comment'); $c.InnerText='Transferformat: 2.0'; [void]$group.AppendChild($c)
+    }
+    [void]$meta.AppendChild($group)
+    [void]$seller.AppendChild($Doc.CreateComment('PRIVATE-MARKER'))
+}
+
 function Write-TestInvoice {
     param([string]$Name, [string]$Source, [string]$Validator = 'mustang',
         [string]$Profile = 'EN16931', [string[]]$Extra = @(), [decimal]$Gross = 107, [string]$Kind = '380', [switch]$NoSkonto)
@@ -98,6 +244,7 @@ function Write-TestInvoice {
     $header = $root.SelectSingleNode('.//*[local-name()="SpecifiedTradeSettlementHeaderMonetarySummation"]')
     $actualGross = [decimal]::Parse($header.SelectSingleNode('./*[local-name()="GrandTotalAmount"]').InnerText, [Globalization.CultureInfo]::InvariantCulture)
     Assert-Test ($actualGross -eq $Gross) "$Name : incorrect gross amount $actualGross (expected $Gross)"
+    Assert-V2Mapping (Read-TestXml $Source) $doc
     Copy-Item -LiteralPath $dest -Destination (Join-Path $Results "$Name.xml") -Force
     $manifest.Add([ordered]@{file="$Name.xml";validator=$Validator;profile=$Profile})
     return $dest
@@ -208,7 +355,7 @@ function Assert-Attachments {
             Assert-Test (-not (Test-Utf8Bom $decoded)) 'Sanitized transfer unexpectedly has BOM'
             $text = Read-StrictUtf8 $decoded
             $san = Read-TestXml $sanitizedPath
-            Assert-Test ($san.DocumentElement.Name -ceq 'DelaproInvoiceTransfer' -and $san.DocumentElement.GetAttribute('version') -ceq '1.0') 'Sanitized transfer root mismatch'
+            Assert-Test ($san.DocumentElement.Name -ceq 'DelaproInvoiceTransfer' -and $san.DocumentElement.GetAttribute('version') -ceq '2.0') 'Sanitized transfer root mismatch'
             Assert-Test ($san.DocumentElement.SelectSingleNode('ExportSettings/TransferAttachment').InnerText -ceq 'NONE') 'Sanitized transfer recursively embeds itself'
             foreach ($field in @('Patient','Meta','Head/OrderNo','Head/OrderPart','Head/OrderDate','Payment/IBAN','Payment/BIC','Lines/Line/Private','Lines/Line/PriceType','Lines/Line/PosNo','Lines/Line/Charge','Seller/UnknownPrivateField')) {
                 Assert-Test ($null -eq $san.DocumentElement.SelectSingleNode($field)) "Sanitized transfer retained $field"
@@ -233,6 +380,15 @@ function Assert-Attachments {
             $reproduced = Join-Path $replayDir 'reproduced.xml'
             Invoke-Cli 0 @($replaySource,$reproduced) | Out-Null
             $again = Read-TestXml $reproduced
+            Assert-Test (@($san.DocumentElement.SelectNodes('Seller/Identifiers/Identifier')).Count -eq 2) 'SANITIZED lost seller IDs'
+            Assert-Test (@($san.DocumentElement.SelectNodes('Payment/BankAccounts/BankAccount')).Count -eq 2) 'SANITIZED lost bank accounts'
+            Assert-V2Mapping $san $again
+            # Compare the sanitized replay to the original public CII groups, not only to its own input.
+            Assert-Test ($again.SelectSingleNode('//*[local-name()="SellerTradeParty"]').InnerXml -ceq $doc.SelectSingleNode('//*[local-name()="SellerTradeParty"]').InnerXml) 'SANITIZED replay changed seller'
+            $beforePayment=@($doc.SelectNodes('//*[local-name()="SpecifiedTradeSettlementPaymentMeans"]') | ForEach-Object { $_.InnerXml })
+            $afterPayment=@($again.SelectNodes('//*[local-name()="SpecifiedTradeSettlementPaymentMeans"]') | ForEach-Object { $_.InnerXml })
+            Assert-Test (($beforePayment -join "`n") -ceq ($afterPayment -join "`n")) 'SANITIZED replay changed payment means'
+
             $replayed = @(Get-AttachmentNodes $again)
             Assert-Test ($replayed.Count -eq $Documents.Count) 'Replayed sanitized transfer embedded itself or lost attachments'
             for ($i = 0; $i -lt $replayed.Count; $i++) {
@@ -271,7 +427,7 @@ try {
     Copy-Item -LiteralPath $fixture -Destination (Join-Path $work 'sample.transfer.xml')
     $helpText = (Invoke-Cli -Expected 0).StdOut
     Assert-Test ($helpText.StartsWith($identity, [StringComparison]::Ordinal)) 'Help: wrong build identity'
-    Assert-Test ($helpText.Contains('--help') -and $helpText.Contains('--log-file') -and $helpText.Contains('--export-licenses') -and $helpText.Contains('--mock') -and $helpText.Contains('--mock-exitcode') -and $helpText.Contains('DLPXRECHNUNG_ALLOW_MOCK')) 'Help incomplete'
+    Assert-Test ($helpText.Contains('DelaproInvoiceTransfer version=2.0') -and $helpText.Contains('--help') -and $helpText.Contains('--log-file') -and $helpText.Contains('--export-licenses') -and $helpText.Contains('--mock') -and $helpText.Contains('--mock-exitcode') -and $helpText.Contains('DLPXRECHNUNG_ALLOW_MOCK')) 'Help incomplete'
     foreach ($arg in @('--help','-h')) { Assert-Test ((Invoke-Cli 0 @($arg)).StdOut -ceq $helpText) "Help differs: $arg" }
     Assert-Test ((Invoke-Cli 0 @('--version')).StdOut.Trim() -ceq $identity) 'Wrong version or target framework'
     $beforeDisplay = @(Get-ChildItem -LiteralPath $work -Force).Count
@@ -367,7 +523,7 @@ try {
         $wrongRoot = Join-Path $work 'mock-wrong-root.xml'
         [IO.File]::WriteAllText($wrongRoot, '<wrong version="1.0"/>', $utf8)
         $missingSection = Join-Path $work 'mock-missing-section.xml'
-        [IO.File]::WriteAllText($missingSection, '<DelaproInvoiceTransfer version="1.0"><ExportSettings/></DelaproInvoiceTransfer>', $utf8)
+        [IO.File]::WriteAllText($missingSection, '<DelaproInvoiceTransfer version="2.0"><ExportSettings/></DelaproInvoiceTransfer>', $utf8)
         foreach ($badInput in @('malformed.xml','xxe.xml',$wrongRoot,$missingSection,(New-Variant mock_bad_settings @{'ExportSettings/Format'='INVALID'}),(New-Variant mock_bad_date @{'Head/InvoiceDate'='invalid'}))) {
             Invoke-Cli 3 @($badInput,$mockOutput,'--mock','--mock-exitcode','5') | Out-Null
             Assert-Test (-not (Test-Path -LiteralPath $mockOutput)) 'Invalid input wrote mock output'
@@ -435,6 +591,40 @@ try {
     Write-TestInvoice credit (New-Variant credit @{'Head/DocumentType'='381';'Head/OriginalInvoiceNo'='TEST-2026-000';'Head/OriginalInvoiceDate'='2026-12-01'}) -Kind 381 | Out-Null
     Write-TestInvoice rounding (New-Variant rounding @{'Lines/Line/Quantity'='3';'Lines/Line/UnitPrice'='33.3333'}) | Out-Null
     Write-TestInvoice split_discount (New-Variant split_discount @{'Payment/SkontoMat'='1';'Payment/SkontoBasisLeis'='80';'Payment/SkontoBasisMat'='27'}) | Out-Null
+    # Supplied AVX fixture: exact Windows-1252/CRLF source, mapping only, not a validation claim.
+    $supplied = Join-Path $PSScriptRoot 'AVX_Transfer_2_0_Beispiel.xml'
+    $suppliedOutput = Join-Path $work 'supplied_avx2.xml'
+    Invoke-Cli 0 @($supplied,$suppliedOutput) | Out-Null
+    Assert-V2Mapping (Read-TestXml $supplied) (Read-TestXml $suppliedOutput)
+    # Full V2 header, all supported profile/version pairs; vary the number of comments.
+    $v2Profiles = @(
+        @{Name='v2_zf20';Format='ZUGFERD';Profile='EN16931';Version='2.0';Validator='mustang';Comments=0}
+        @{Name='v2_zf23';Format='ZUGFERD';Profile='EN16931';Version='2.3';Validator='mustang';Comments=1}
+        @{Name='v2_extended20';Format='ZUGFERD';Profile='EXTENDED';Version='2.0';Validator='mustang';Comments=2}
+        @{Name='v2_extended23';Format='ZUGFERD';Profile='EXTENDED';Version='2.3';Validator='mustang';Comments=2}
+        @{Name='v2_hybrid_xr';Format='ZUGFERD';Profile='XRECHNUNG';Version='2.3';Validator='kosit';Comments=1}
+        @{Name='v2_xr';Format='XRECHNUNG';Profile='XRECHNUNG';Version='3.0';Validator='kosit';Comments=2}
+        @{Name='v2_extension';Format='XRECHNUNG';Profile='EXTENSION';Version='3.0';Validator='kosit';Comments=2}
+    )
+    foreach ($case in $v2Profiles) {
+        $path = New-Variant $case.Name @{'ExportSettings/Format'=$case.Format;'ExportSettings/Profile'=$case.Profile;'ExportSettings/Version'=$case.Version}
+        $doc = Read-TestXml $path
+        Add-V2Details $doc $case.Comments
+        $doc.Save($path)
+        Write-TestInvoice $case.Name $path -Validator $case.Validator -Profile $case.Profile | Out-Null
+    }
+    # Stichtagsbezogene Daten kommen bereits fertig von AVX. Separate invoices must not mix accounts/addresses.
+    $cash = New-Variant v2_cash @{'Payment/PaymentMeansCode'='10';'Payment/PaymentMeansText'='Barzahlung'}
+    $cashDoc=Read-TestXml $cash
+    $pay=$cashDoc.DocumentElement.SelectSingleNode('Payment'); [void]$pay.RemoveChild($pay.SelectSingleNode('BankAccounts')); $cashDoc.Save($cash)
+    Write-TestInvoice v2_cash $cash | Out-Null
+    $bank30 = New-Variant v2_bank30 @{'Payment/PaymentMeansCode'='30';'Payment/PaymentMeansText'='Überweisung';'Payment/BankAccounts/BankAccount/AccountID'='123456789';'Payment/BankAccounts/BankAccount/AccountName'='';'Payment/BankAccounts/BankAccount/BIC'='';'Head/InvoiceDate'='2026-12-25';'Seller/Street'='Musterstraße 2'}
+    $bank30Doc=Read-TestXml $bank30; $bank30Doc.Save($bank30)
+    $out30 = Write-TestInvoice v2_bank30 $bank30
+    Assert-Test ($null -ne (Read-TestXml $out30).SelectSingleNode('//*[local-name()="PayeePartyCreditorFinancialAccount"]/*[local-name()="ProprietaryID"]')) 'Non-IBAN account must use ProprietaryID'
+    Write-TestInvoice v2_credit_independent (New-Variant v2_credit_independent @{'Head/DocumentType'='381'}) -Kind 381 | Out-Null
+    # An explicit empty endpoint pair is allowed outside XRechnung; no empty CII values.
+    Write-TestInvoice v2_optional (New-Variant v2_optional @{'Seller/ElectronicAddress'='';'Seller/ElectronicAddressSchemeID'='';'Buyer/ElectronicAddress'='';'Buyer/ElectronicAddressSchemeID'='';'Seller/ContactEMail'='';'Seller/ContactName'='';'Seller/ContactPhone'=''}) | Out-Null
     # Current AVX fields (synthetic data, original CP1252 fixture stays byte-exact).
     $termsText = "Zahlungsvereinbarung: Prüfung & <Test>.`nBitte Rechnungsnummer angeben."
     $termsXr = "$termsText`n#SKONTO#TAGE=10#PROZENT=2.00#"
@@ -506,6 +696,11 @@ try {
         '<Attachment><IssuerAssignedID>DOC-invoice.pdf</IssuerAssignedID><Name>Originalbeleg &amp; Prüfung &lt;Test&gt;</Name><MimeCode>application/pdf</MimeCode><FileName>Rechnung.pdf</FileName><FilePath>Anlagen/invoice.pdf</FilePath></Attachment>' + "`r`n" +
         '<Attachment><IssuerAssignedID>DOC-extra.xml</IssuerAssignedID><MimeCode>application/xml</MimeCode><FilePath>Anlagen/extra.xml</FilePath></Attachment>' + "`r`n</Attachments>`r`n</DelaproInvoiceTransfer>"))
     [IO.File]::WriteAllBytes($originalSource,$cp1252.GetBytes($originalText))
+    $originalDoc = Read-TestXml $originalSource
+    Add-V2Details $originalDoc 2
+    $originalSettings=[Xml.XmlWriterSettings]::new(); $originalSettings.Encoding=$cp1252; $originalSettings.Indent=$true; $originalSettings.NewLineChars="`r`n"
+    $originalWriter=[Xml.XmlWriter]::Create($originalSource,$originalSettings)
+    try { $originalDoc.Save($originalWriter) } finally { $originalWriter.Dispose() }
     $originalFile = Write-TestInvoice xr_extension_original $originalSource -Validator kosit -Profile EXTENSION
     Assert-Attachments $originalFile $originalDocuments -Source $originalSource
     $originalNodes = @(Get-AttachmentNodes (Read-TestXml $originalFile))
@@ -523,11 +718,15 @@ try {
     $originalReplayOutput = Join-Path $originalReplayDir 'reproduced.xml'
     Invoke-Cli 0 @($originalReplaySource,$originalReplayOutput) | Out-Null
     Assert-Attachments $originalReplayOutput $originalDocuments -Source $originalReplaySource
+    Assert-V2Mapping (Read-TestXml $originalReplaySource) (Read-TestXml $originalReplayOutput)
     $sanSource = New-AttachmentVariant xr_extension_sanitized -Profile EXTENSION -Mode SANITIZED -Documents @($regular[0],$xmlOnly[0])
     $sanInput = Read-TestXml $sanSource
+    Add-V2Details $sanInput 2
     $sellerNode = $sanInput.DocumentElement.SelectSingleNode('Seller')
     $unknown = $sanInput.CreateElement('UnknownPrivateField'); $unknown.InnerText = 'PRIVATE-MARKER'; [void]$sellerNode.AppendChild($unknown)
     $sellerNode.SetAttribute('internal','PRIVATE-MARKER'); [void]$sellerNode.AppendChild($sanInput.CreateComment('PRIVATE-MARKER'))
+    $privateId = $sanInput.CreateElement('InternalBtvID'); $privateId.InnerText='PRIVATE-MARKER'; [void]$sellerNode.SelectSingleNode('Identifiers/Identifier').AppendChild($privateId)
+    $privateBank = $sanInput.CreateElement('ParentID'); $privateBank.InnerText='PRIVATE-MARKER'; [void]$sanInput.DocumentElement.SelectSingleNode('Payment/BankAccounts/BankAccount').AppendChild($privateBank)
     $sanInput.Save($sanSource)
     $sanFile = Write-TestInvoice xr_extension_sanitized $sanSource -Validator kosit -Profile EXTENSION
     Assert-Attachments $sanFile @($regular[0],$xmlOnly[0]) -Sanitized
@@ -624,7 +823,7 @@ try {
         $mockAttachmentOut = Join-Path $work 'mock-attachments.xml'
         Invoke-Cli 0 @($sanSource,$mockAttachmentOut,'--mock') | Out-Null
         $mockAttachmentDoc = Read-TestXml $mockAttachmentOut
-        Assert-Test ($mockAttachmentDoc.DocumentElement.Name -ceq 'DlpXRechnungMock' -and $mockAttachmentDoc.DocumentElement.ChildNodes.Count -eq 0) 'Mock emitted attachment payload'
+        Assert-Test ($mockAttachmentDoc.DocumentElement.Name -ceq 'DlpXRechnungMock' -and $mockAttachmentDoc.DocumentElement.ChildNodes.Count -eq 0 -and @($mockAttachmentDoc.SelectNodes('//comment()')).Count -eq 0) 'Mock emitted attachment or comment payload'
         $mockAttachmentHash = Get-BytesSha256 ([IO.File]::ReadAllBytes($mockAttachmentOut))
         Invoke-Cli 3 @((New-AttachmentVariant xr_mock_invalid -Documents $xmlOnly),$mockAttachmentOut,'--mock','--mock-exitcode','5') | Out-Null
         Assert-Test ((Get-BytesSha256 ([IO.File]::ReadAllBytes($mockAttachmentOut))) -ceq $mockAttachmentHash) 'Invalid mock attachment changed output'
@@ -635,6 +834,24 @@ try {
         badtotal = @{'Totals/GrossAmount'='108'}
         discount = @{'Payment/SkontoMat'='1'}
         'no-reference' = @{'Head/DocumentType'='384'}
+        'self-reference' = @{'Head/DocumentType'='384';'Head/OriginalInvoiceNo'='TEST-2026-001'}
+        'orphan-reference-date' = @{'Head/OriginalInvoiceDate'='2026-12-01'}
+        'bad-reference-date' = @{'Head/OriginalInvoiceNo'='TEST-2026-000';'Head/OriginalInvoiceDate'='2026-13-01'}
+        'unknown-payment' = @{'Payment/PaymentMeansCode'='49'}
+        'empty-payment' = @{'Payment/PaymentMeansCode'=''}
+        'cash-with-account' = @{'Payment/PaymentMeansCode'='10'}
+        'bad-iban' = @{'Payment/BankAccounts/BankAccount/AccountID'='DE001234'}
+        'bad-bic' = @{'Payment/BankAccounts/BankAccount/BIC'='INVALID'}
+        'bad-country' = @{'Seller/Country'='ZZ'}
+        'bad-currency' = @{'Head/Currency'='XYZ'}
+        'missing-endpoint' = @{'ExportSettings/Format'='XRECHNUNG';'ExportSettings/Profile'='AUTO';'Buyer/ElectronicAddress'='';'Buyer/ElectronicAddressSchemeID'=''}
+        'missing-endpoint-scheme' = @{'Seller/ElectronicAddressSchemeID'=''}
+        'bad-endpoint-scheme' = @{'Buyer/ElectronicAddressSchemeID'='9999'}
+        'bad-endpoint-value' = @{'Buyer/ElectronicAddress'='one@example.invalid;two@example.invalid'}
+        'contact-not-endpoint' = @{'ExportSettings/Format'='XRECHNUNG';'ExportSettings/Profile'='AUTO';'Seller/ContactEMail'=''}
+        'orphan-register-scheme' = @{'Seller/LegalRegistrationSchemeID'='0088'}
+        'bad-register-scheme' = @{'Seller/LegalRegistrationID'='TEST';'Seller/LegalRegistrationSchemeID'='9999'}
+        'missing-account-id' = @{'Payment/BankAccounts/BankAccount/AccountID'=''}
         'invalid-allowance-flag' = @{'Lines/Line/IsDocumentAllowance'='yes'}
         'positive-allowance' = @{'Lines/Line/IsDocumentAllowance'='true'}
         'reserved-payment-line' = @{'ExportSettings/Format'='XRECHNUNG';'ExportSettings/Profile'='AUTO';'Payment/PaymentTerms'='#SKONTO#TAGE=5#PROZENT=1.00#'}
@@ -645,6 +862,44 @@ try {
         $before = [Convert]::ToBase64String([IO.File]::ReadAllBytes($sample))
         Invoke-Cli 3 @((New-Variant $name $negative[$name]),$sample) | Out-Null
         Assert-Test ([Convert]::ToBase64String([IO.File]::ReadAllBytes($sample)) -ceq $before) "$name : existing target changed on failure"
+    }
+    # Structural errors and invalid comment text, with the same atomic target protection.
+    foreach ($kind in @('old-version','duplicate-seller','duplicate-endpoint','duplicate-bank-group','duplicate-account-id','empty-identifier','duplicate-identifier-scheme','missing-accounts30','missing-accounts58','legacy-seller-iban','bad-comment-double-hyphen','bad-comment-ending-hyphen','bad-comment-markup')) {
+        $file = New-Variant "v2_bad_$kind"
+        $doc = Read-TestXml $file
+        $root = $doc.DocumentElement
+        $seller = $root.SelectSingleNode('Seller'); $payment = $root.SelectSingleNode('Payment')
+        switch ($kind) {
+            'old-version' { $root.SetAttribute('version','1.0') }
+            'duplicate-seller' { [void]$root.AppendChild($seller.CloneNode($true)) }
+            'duplicate-endpoint' { [void]$seller.AppendChild($seller.SelectSingleNode('ElectronicAddress').CloneNode($true)) }
+            'duplicate-bank-group' { [void]$payment.AppendChild($payment.SelectSingleNode('BankAccounts').CloneNode($true)) }
+            'duplicate-account-id' { $account=$payment.SelectSingleNode('BankAccounts/BankAccount'); [void]$account.AppendChild($account.SelectSingleNode('AccountID').CloneNode($true)) }
+            'empty-identifier' { $group=$doc.CreateElement('Identifiers'); $group.InnerXml='<Identifier><SchemeID>0088</SchemeID></Identifier>'; [void]$seller.AppendChild($group) }
+            'duplicate-identifier-scheme' { $group=$doc.CreateElement('Identifiers'); $group.InnerXml='<Identifier><ID>123</ID><SchemeID>0088</SchemeID><SchemeID>0060</SchemeID></Identifier>'; [void]$seller.AppendChild($group) }
+            'missing-accounts30' { $payment.SelectSingleNode('PaymentMeansCode').InnerText='30'; [void]$payment.RemoveChild($payment.SelectSingleNode('BankAccounts')) }
+            'missing-accounts58' { [void]$payment.RemoveChild($payment.SelectSingleNode('BankAccounts')) }
+            'legacy-seller-iban' { $legacy=$doc.CreateElement('IBAN'); $legacy.InnerText='DE89370400440532013000'; [void]$seller.AppendChild($legacy) }
+            default {
+                $group=$doc.CreateElement('InvoiceComments'); $comment=$doc.CreateElement('Comment')
+                if ($kind -eq 'bad-comment-double-hyphen') { $comment.InnerText='A--B' }
+                elseif ($kind -eq 'bad-comment-ending-hyphen') { $comment.InnerText='A-' }
+                else { $comment.InnerXml='<private>data</private>' }
+                [void]$group.AppendChild($comment); [void]$root.SelectSingleNode('Meta').AppendChild($group)
+            }
+        }
+        $doc.Save($file)
+        $before=Get-BytesSha256 ([IO.File]::ReadAllBytes($sample))
+        Invoke-Cli 3 @($file,$sample) | Out-Null
+        Assert-Test ((Get-BytesSha256 ([IO.File]::ReadAllBytes($sample))) -ceq $before) "$kind overwrote target"
+        if ($kind -eq 'old-version') {
+            $previousMock=[Environment]::GetEnvironmentVariable('DLPXRECHNUNG_ALLOW_MOCK','Process')
+            try {
+                [Environment]::SetEnvironmentVariable('DLPXRECHNUNG_ALLOW_MOCK','1','Process')
+                Invoke-Cli 3 @($file,$sample,'--mock') | Out-Null
+                Assert-Test ((Get-BytesSha256 ([IO.File]::ReadAllBytes($sample))) -ceq $before) 'Mock accepted legacy transfer'
+            } finally { [Environment]::SetEnvironmentVariable('DLPXRECHNUNG_ALLOW_MOCK',$previousMock,'Process') }
+        }
     }
     # Invalid allowances must fail even when other fields are otherwise plausible.
     $missingReason = $discount1.Clone(); $missingReason['Description']=''
@@ -667,7 +922,7 @@ try {
     if ($Framework -eq 'net48') {
         foreach ($pattern in @('*.dll','*.exe.config')) { Assert-Test (@(Get-ChildItem -LiteralPath $work -Force -Filter $pattern).Count -eq 0) "Single EXE test: unexpected $pattern" }
     }
-    Assert-Test ($manifest.Count -eq 28 -and @($manifest | Where-Object { $_.Contains('expectedRule') }).Count -eq 2) 'Incomplete test manifest'
+    Assert-Test ($manifest.Count -eq 39 -and @($manifest | Where-Object { $_.Contains('expectedRule') }).Count -eq 2) 'Incomplete test manifest'
     [IO.File]::WriteAllText($manifestPath, (ConvertTo-Json -InputObject ($manifest.ToArray()) -Depth 4), $utf8)
-    Write-Host "$Framework : 26 positive invoices, 2 KoSIT negative inputs and CLI tests passed (validator run separate)"
+    Write-Host "$Framework : 37 positive invoices, 2 KoSIT negative inputs and CLI tests passed (validator run separate)"
 } finally { Remove-Item -LiteralPath $work -Recurse -Force }
