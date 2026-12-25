@@ -15,7 +15,7 @@ namespace DlpXRechnung
             .GetCustomAttributes(typeof(AssemblyMetadataAttribute), false).Cast<AssemblyMetadataAttribute>()
             .Single(attribute => attribute.Key == "DlpTargetFramework").Value;
         private static readonly string BuildIdentity = "DlpXRechnung " + typeof(Cli).Assembly.GetName().Version.ToString(3)
-            + " [" + BuildFramework + "] (Computerhof v18.3.0)";
+            + " [" + BuildFramework + "] (Computerhof v19.0.0)";
         private static bool debug, verbose, quiet;
         private static string logFile;
         internal static int Run(string[] args)

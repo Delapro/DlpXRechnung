@@ -12,7 +12,7 @@ $ErrorActionPreference = 'Stop'
 [Text.Encoding]::RegisterProvider([Text.CodePagesEncodingProvider]::Instance)
 $Binary = (Resolve-Path -LiteralPath $Binary).Path
 if ($ExpectedNotices) { $ExpectedNotices = (Resolve-Path -LiteralPath $ExpectedNotices).Path }
-$identity = "DlpXRechnung $Version [$Framework] (Computerhof v18.3.0)"
+$identity = "DlpXRechnung $Version [$Framework] (Computerhof v19.0.0)"
 $Results = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Results)
 [IO.Directory]::CreateDirectory($Results) | Out-Null
 $manifestPath = Join-Path $Results 'manifest.json'

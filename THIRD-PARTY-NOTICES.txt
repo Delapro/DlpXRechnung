@@ -1,6 +1,6 @@
 DlpXRechnung - third-party notices
 Computerhof / chrive-solutions e.U., maintenance fork of ZUGFeRD-csharp by Stephan Stapel and contributors, Apache-2.0.
-https://github.com/Computerhof/ZUGFeRD-csharp-maintained/tree/v18.3.0
+https://github.com/Computerhof/ZUGFeRD-csharp-maintained/tree/500daee147956a07c258d5f81bf6912081fd0705
 Original work STwo Industries GmbH 2013-2026; modifications chrive-solutions e.U. 2026.
 Local changes: XML project build limited to net48 and net8.0; packaging disabled; no PDF library used.
 The build appends upstream license/NOTICE files and package metadata and available license files.
