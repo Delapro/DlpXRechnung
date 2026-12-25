@@ -849,6 +849,8 @@ try {
         'bad-endpoint-scheme' = @{'Buyer/ElectronicAddressSchemeID'='9999'}
         'bad-endpoint-value' = @{'Buyer/ElectronicAddress'='one@example.invalid;two@example.invalid'}
         'contact-not-endpoint' = @{'ExportSettings/Format'='XRECHNUNG';'ExportSettings/Profile'='AUTO';'Seller/ContactEMail'=''}
+        'missing-contact-name' = @{'ExportSettings/Format'='XRECHNUNG';'ExportSettings/Profile'='AUTO';'Seller/ContactName'=''}
+        'missing-contact-phone' = @{'ExportSettings/Format'='XRECHNUNG';'ExportSettings/Profile'='AUTO';'Seller/ContactPhone'=''}
         'orphan-register-scheme' = @{'Seller/LegalRegistrationSchemeID'='0088'}
         'bad-register-scheme' = @{'Seller/LegalRegistrationID'='TEST';'Seller/LegalRegistrationSchemeID'='9999'}
         'missing-account-id' = @{'Payment/BankAccounts/BankAccount/AccountID'=''}

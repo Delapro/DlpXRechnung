@@ -132,6 +132,13 @@ namespace DlpXRechnung
             if (seller.Text("VatId") != "") invoice.AddSellerTaxRegistration(seller.Text("VatId"), TaxRegistrationSchemeID.VA);
             if (seller.Text("TaxNo") != "") invoice.AddSellerTaxRegistration(seller.Text("TaxNo"), TaxRegistrationSchemeID.FC);
             if (buyer.Text("VatId") != "") invoice.AddBuyerTaxRegistration(buyer.Text("VatId"), TaxRegistrationSchemeID.VA);
+            // Computerhof validates BG-6 before Save can produce CII. Supply the actual
+            // Transfer 2.0 contact here as well; CiiTransferData verifies the final group.
+            var contactName = seller.Text("ContactName");
+            var contactPhone = seller.Text("ContactPhone");
+            var contactEmail = seller.Text("ContactEMail");
+            if (contactName != "" || contactPhone != "" || contactEmail != "")
+                invoice.SetSellerContact(name: contactName, emailAddress: contactEmail, phoneno: contactPhone);
         }
         private static TaxCategoryCodes TaxCategory(XElement taxes, decimal rate)
         {
