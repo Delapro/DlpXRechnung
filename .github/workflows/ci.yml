@@ -97,6 +97,15 @@ jobs:
             ./build/Write-JobSummary.ps1 -Title "🔒 Build und CLI-Tests: $env:FRAMEWORK" -Status $env:JOB_STATUS -Description $description -ArtifactNames $names -ArtifactPaths $paths -ArtifactUrls $urls
           } else {
             "## 🔒 Build $env:FRAMEWORK — $env:JOB_STATUS (Checkout/Dateien fehlen)" >> $env:GITHUB_STEP_SUMMARY
+            @(
+              ''
+              '**Checkout-Commit:** nicht ermittelt'
+              ''
+              "**GitHub-Ereignis-Commit:** ``$env:GITHUB_SHA``"
+              ''
+              "**Workflow-Lauf:** [$env:GITHUB_REPOSITORY / $env:GITHUB_RUN_ID]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID), Versuch $env:GITHUB_RUN_ATTEMPT, Ereignis $env:GITHUB_EVENT_NAME"
+              ''
+            ) >> $env:GITHUB_STEP_SUMMARY
           }
           if ($env:FRAMEWORK -eq 'net48' -and (Test-Path -LiteralPath 'dist/DlpXRechnung.exe' -PathType Leaf)) {
             $sha256 = (Get-FileHash -LiteralPath 'dist/DlpXRechnung.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -156,6 +165,15 @@ jobs:
             ./build/Write-JobSummary.ps1 -Title '🔒 XML-Vergleich und Validierung' -Status $env:JOB_STATUS -Description 'Pflichtprüfung: semantischer Vergleich und festgelegte Validatoren (Windows).' -ArtifactNames 'validation-reports' -ArtifactPaths 'ValidationReports' -ArtifactUrls @([string]$env:REPORT_URL) -ValidationSummary 'ValidationReports/summary.json'
           } else {
             "## 🔒 XML-Vergleich und Validierung — $env:JOB_STATUS (Checkout/Dateien fehlen)" >> $env:GITHUB_STEP_SUMMARY
+            @(
+              ''
+              '**Checkout-Commit:** nicht ermittelt'
+              ''
+              "**GitHub-Ereignis-Commit:** ``$env:GITHUB_SHA``"
+              ''
+              "**Workflow-Lauf:** [$env:GITHUB_REPOSITORY / $env:GITHUB_RUN_ID]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID), Versuch $env:GITHUB_RUN_ATTEMPT, Ereignis $env:GITHUB_EVENT_NAME"
+              ''
+            ) >> $env:GITHUB_STEP_SUMMARY
           }
   compatibility:
     name: Compatibility with latest validators (no release)
@@ -200,6 +218,15 @@ jobs:
             ./build/Write-JobSummary.ps1 -Title '🔄 Kompatibilität mit aktuellen Validatoren' -Status $env:JOB_STATUS -Description 'Zusätzlicher Zeitplan-Test, kein Release-Gate.' -ArtifactNames 'compatibility-reports' -ArtifactPaths 'CompatibilityReports' -ArtifactUrls @([string]$env:REPORT_URL) -ValidationSummary 'CompatibilityReports/summary.json'
           } else {
             "## 🔄 Kompatibilität mit aktuellen Validatoren — $env:JOB_STATUS (Checkout/Dateien fehlen)" >> $env:GITHUB_STEP_SUMMARY
+            @(
+              ''
+              '**Checkout-Commit:** nicht ermittelt'
+              ''
+              "**GitHub-Ereignis-Commit:** ``$env:GITHUB_SHA``"
+              ''
+              "**Workflow-Lauf:** [$env:GITHUB_REPOSITORY / $env:GITHUB_RUN_ID]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID), Versuch $env:GITHUB_RUN_ATTEMPT, Ereignis $env:GITHUB_EVENT_NAME"
+              ''
+            ) >> $env:GITHUB_STEP_SUMMARY
           }
   release:
     name: Publish tested NET48 executable
@@ -251,6 +278,15 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           "## 📦 Veröffentlichung — $env:JOB_STATUS" >> $env:GITHUB_STEP_SUMMARY
+          @(
+            ''
+            '**Checkout-Commit:** kein eigener Checkout; Artefakte dieses Workflow-Laufs'
+            ''
+            "**GitHub-Ereignis-Commit:** ``$env:GITHUB_SHA``"
+            ''
+            "**Workflow-Lauf:** [$env:GITHUB_REPOSITORY / $env:GITHUB_RUN_ID]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID), Versuch $env:GITHUB_RUN_ATTEMPT, Ereignis $env:GITHUB_EVENT_NAME"
+            ''
+          ) >> $env:GITHUB_STEP_SUMMARY
           if ($env:JOB_STATUS -eq 'success') {
             "[Release $env:RELEASE_TAG öffnen]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/releases/tag/$env:RELEASE_TAG)" >> $env:GITHUB_STEP_SUMMARY
           } else {
@@ -283,6 +319,12 @@ jobs:
           $symbols = @{success='✅';failure='❌';cancelled='⛔';skipped='⏭️'}
           @(
             '# 🧭 DlpXRechnung – Workflow-Übersicht'
+            ''
+            "**GitHub-Ereignis-Commit:** ``$env:GITHUB_SHA``"
+            ''
+            "**Workflow-Lauf:** [$env:GITHUB_REPOSITORY / $env:GITHUB_RUN_ID]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID), Versuch $env:GITHUB_RUN_ATTEMPT, Ereignis $env:GITHUB_EVENT_NAME"
+            ''
+            'Kein eigener Checkout in der Workflow-Übersicht; maßgeblich sind die Checkout-Commits der Prüfjobs.'
             ''
             '| Aufgabe | Ergebnis | Release-Relevanz |'
             '|---|---|---|'

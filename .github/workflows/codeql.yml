@@ -28,9 +28,20 @@ jobs:
         env:
           JOB_STATUS: ${{ job.status }}
         run: |
+          @("## 🛡️ CodeQL – $env:JOB_STATUS", '') >> $env:GITHUB_STEP_SUMMARY
+          if (Test-Path ./build/Get-RunIdentity.ps1) {
+            ./build/Get-RunIdentity.ps1 -Markdown >> $env:GITHUB_STEP_SUMMARY
+          } else {
+            @(
+              '**Checkout-Commit:** nicht ermittelt'
+              ''
+              "**GitHub-Ereignis-Commit:** ``$env:GITHUB_SHA``"
+              ''
+              "**Workflow-Lauf:** [$env:GITHUB_REPOSITORY / $env:GITHUB_RUN_ID]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID), Versuch $env:GITHUB_RUN_ATTEMPT, Ereignis $env:GITHUB_EVENT_NAME"
+              ''
+            ) >> $env:GITHUB_STEP_SUMMARY
+          }
           @(
-            "## 🛡️ CodeQL – $env:JOB_STATUS"
-            ''
             'C#-Sicherheitsanalyse, kein Build-/Laufzeittest und kein technisch verknüpftes Release-Gate. Ein erfolgreicher Lauf bedeutet nicht automatisch, dass keine Sicherheitsbefunde vorliegen.'
             ''
             "[Sicherheitsbefunde ansehen]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/security)"

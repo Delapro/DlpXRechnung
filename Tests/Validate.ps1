@@ -87,6 +87,7 @@ try {
             }
         }
     }
-    @{PSERechnungCommit=$actual; LatestValidators=[bool]$LatestValidators; Pins=$lock; Results=$summary} | ConvertTo-Json -Depth 12 | Set-Content -Encoding utf8 (Join-Path $ReportRoot 'summary.json')
+    $runIdentity = & (Join-Path $root 'build/Get-RunIdentity.ps1')
+    @{PSERechnungCommit=$actual; LatestValidators=[bool]$LatestValidators; Pins=$lock; RunIdentity=$runIdentity; ComputerhofPin=(Get-Content -Raw (Join-Path $root 'build/Computerhof.version')).Trim(); Results=$summary} | ConvertTo-Json -Depth 12 | Set-Content -Encoding utf8 (Join-Path $ReportRoot 'summary.json')
     if ($failures -ne 0) { throw "$failures validation failure(s)" }
 } finally { Remove-Item -LiteralPath $temp -Recurse -Force }

@@ -1,6 +1,7 @@
 # Changelog
 
 ## 1.0.2 (CI candidate)
+- Record full event and checkout commits, workflow run IDs and attempts in job summaries and validator report metadata; distinguish jobs without checkout and preserve all release gates.
 - Pin Computerhof 19.0.0 as an upgrade candidate; verify the release tag against the exact commit, update build identity and third-party source reference. Preserve Transfer 2.0, all profiles, existing generator checks, packaging and required validation tests. Compatibility and license review pending CI and upstream review.
 - Supply the explicit Transfer 2.0 seller contact to Computerhof before XRechnung writer validation; preserve the final CII mapping and add missing-contact name/phone negative tests. No endpoint fallback or validation bypass.
 - Replace transfer format 1.0 with 2.0 for BTV master data; map all seller identifiers and schemes, legal/address/contact fields, distinct seller/buyer endpoints, explicit payment codes 10/30/58 and all bank accounts, optional prior invoice references, and explicitly released XML invoice comments. Preserve attachments and extend SANITIZED allowlists; ORIGINAL unchanged. Add all-profile mapping tests and supplied synthetic fixture. No legacy fallback, new CLI switch, dependency or automatic profile change.

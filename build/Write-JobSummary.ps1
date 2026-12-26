@@ -44,6 +44,8 @@ $lines.Add("<td>$infoLink</td>")
 $lines.Add('</tr>')
 $lines.Add('</table>')
 $lines.Add('')
+$identityLines = @(& "$PSScriptRoot/Get-RunIdentity.ps1" -Markdown)
+foreach ($line in $identityLines) { $lines.Add($line) }
 if ($Status -eq 'failure') {
     $lines.Add('Bei einem Fehler den ersten fehlgeschlagenen Schritt öffnen.')
     $lines.Add('')
@@ -120,5 +122,5 @@ if ($ValidationSummary -and (Test-Path -LiteralPath $ValidationSummary)) {
 # GitHub limits a step summary to 1 MiB. Keep a complete block or a short fallback.
 $text = ($lines -join "`n") + "`n"
 $encoding = [Text.UTF8Encoding]::new($false)
-if ($encoding.GetByteCount($text) -gt 900000) { $text = "## $Title`n`nStatus: $Status. Dateiliste zu groß; Artefakte im Lauf öffnen.`n" }
+if ($encoding.GetByteCount($text) -gt 900000) { $text = "## $Title`n`nStatus: $Status. Dateiliste zu groß; Artefakte im Lauf öffnen.`n`n" + ($identityLines -join "`n") + "`n" }
 [IO.File]::AppendAllText($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($SummaryPath), $text, $encoding)
